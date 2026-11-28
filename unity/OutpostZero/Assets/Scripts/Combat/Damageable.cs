@@ -17,6 +17,7 @@ namespace OutpostZero
         {
             if (!Alive) return;
             hp -= amount; flash = 0.06f;
+            if (fromBullet) Haptics.ShotHit();
             OnHit(fromBullet, amount);
             if (hp <= 0) { Alive = false; GameManager.I?.Unregister(this); Die(); }
         }

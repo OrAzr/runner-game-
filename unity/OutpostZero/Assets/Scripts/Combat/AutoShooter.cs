@@ -63,7 +63,7 @@ namespace OutpostZero
                         toasted = true; toastAt = tp + Vector3.up * 0.6f;
                     }
                 }
-                if (toasted && emberT > 0.16f) { emberT = 0f; Effects.Embers(toastAt); }
+                if (toasted && emberT > 0.16f) { emberT = 0f; Effects.Embers(toastAt); Haptics.ShotHit(); }
                 Gate.FlameTick(sp, R, w.gateRate * dt);
                 return;
             }

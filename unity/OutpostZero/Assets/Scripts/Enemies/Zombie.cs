@@ -128,8 +128,13 @@ namespace OutpostZero
             // trigger a loss metres before a zombie was anywhere near a visible soldier.
             if (squad.TouchesBody(p, hitRadius))
             {
-                if (squad.Rook.ShieldActive) { gm.Kills++; AudioManager.I?.Play(Sfx.ZombieHit, 0.6f); Effects.Spark(p + Vector3.up, new Color(0.6f, 0.94f, 0.94f)); }
-                else squad.Lose(Mathf.Max(0, Mathf.RoundToInt(Tuning.Current.zombieContactDamageMult)), "zombie");
+                if (squad.Rook.ShieldActive) { gm.Kills++; AudioManager.I?.Play(Sfx.ZombieHit, 0.6f); Effects.Spark(p + Vector3.up, new Color(0.6f, 0.94f, 0.94f)); Haptics.Light(); }
+                else
+                {
+                    int n = Mathf.Max(0, Mathf.RoundToInt(Tuning.Current.zombieContactDamageMult));
+                    squad.Lose(n, "zombie");
+                    if (n > 0) GameUI.I?.DamageFlash(0.15f);
+                }
                 Alive = false; gm.Unregister(this);
                 Effects.Burst(p + Vector3.up, 10, new Color(0.56f, 0.69f, 0.29f), 4f);
                 // Pop() grows and floats the zombie in place for its last 0.16s - played at the raw
@@ -210,6 +215,7 @@ namespace OutpostZero
         protected override void Die()
         {
             GameManager.I.Kills++;
+            Haptics.Kill();
             AudioManager.I?.Play(Sfx.ZombieHit, 0.72f, Random.Range(0.9f, 1.14f), 0.05f);
             var p = transform.position + Vector3.up;
             Effects.Impact(p, new Color(1f, 0.95f, 0.65f));

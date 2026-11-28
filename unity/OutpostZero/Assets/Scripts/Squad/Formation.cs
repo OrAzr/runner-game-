@@ -19,8 +19,10 @@ namespace OutpostZero
         // TargetHeight) scales with HeightRatioToRook; at the current 0.62 ratio that's ~0.52m
         // (0.385m measured at the mesh's native 1.7m height, scaled). SpacingFor never returns less than
         // this plus a small margin, regardless of what Tuning's squadSpacingMin is set to, so neighbouring
-        // soldiers never interpenetrate even from a bad TUNE-screen value.
-        const float BodyWidth = 0.52f;
+        // soldiers never interpenetrate even from a bad TUNE-screen value. Lowered from the old 0.52 to
+        // 0.45 (* 1.05 margin below = ~0.47m) to allow the tighter 48-soldier crowd's shoulders a slight
+        // overlap rather than ballooning the whole formation's radius past the road width.
+        const float BodyWidth = 0.45f;
         const float GoldenAngle = 2.39996323f; // 137.5 degrees, in radians - classic sunflower packing step
         // Minimum clearance straight behind Rook's own (GameplayScale-blown-up) back, independent of the
         // pack's radius - without this floor a soldier could land at almost zero depth offset from Rook.

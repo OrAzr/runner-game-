@@ -49,6 +49,8 @@ namespace OutpostZero
             if (Cooldown > 0 || GameManager.I == null || !GameManager.I.IsPlaying) return;
             ShieldTime = shieldDuration; Cooldown = shieldCooldown;
             AudioManager.I?.Play(Sfx.GateGood, 0.8f, 0.7f);
+            Haptics.Selection();
+            Haptics.Medium();
         }
 
         public void Tick(float dt, float squadRadius, bool moving)

@@ -9,7 +9,7 @@ namespace OutpostZero
         static readonly Dictionary<Color, Material> cache = new Dictionary<Color, Material>();
         static Shader litShader, unlitShader, additiveShader, errorShader;
         static Material builtinFallback, additiveMat;
-        static Texture2D softCircle, flameTex;
+        static Texture2D softCircle, flameTex, ringTex, crackTex;
         static bool missingShaderLogged;
 
         /// <summary>First shader that exists. Never returns a shader that would make new Material throw; logs once if every name misses.</summary>
@@ -153,6 +153,73 @@ namespace OutpostZero
             flameTex.SetPixels(px);
             flameTex.Apply(false, true);
             return flameTex;
+        }
+
+        /// <summary>Soft expanding-ring alpha mask (bright band around r≈0.78, falling off to both sides) -
+        /// used by the boss slam's ground shockwave. Generated once, cached - no imported textures.</summary>
+        public static Texture2D RingTexture()
+        {
+            if (ringTex != null) return ringTex;
+            const int n = 64;
+            ringTex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            ringTex.wrapMode = TextureWrapMode.Clamp;
+            ringTex.filterMode = FilterMode.Bilinear;
+            var px = new Color[n * n];
+            float h = (n - 1) * 0.5f;
+            for (int y = 0; y < n; y++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = (x - h) / h, dy = (y - h) / h;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float band = 1f - Mathf.Abs(r - 0.78f) / 0.22f;
+                    float a = Mathf.Clamp01(band);
+                    a *= a;
+                    px[y * n + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+            ringTex.SetPixels(px);
+            ringTex.Apply(false, true);
+            return ringTex;
+        }
+
+        /// <summary>Dark cracked-ground alpha mask: several jagged rays radiating from center, perturbed by
+        /// Perlin noise so they read as fractures rather than straight spokes. Generated once, cached - no
+        /// imported textures.</summary>
+        public static Texture2D CrackTexture()
+        {
+            if (crackTex != null) return crackTex;
+            const int n = 64;
+            crackTex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            crackTex.wrapMode = TextureWrapMode.Clamp;
+            crackTex.filterMode = FilterMode.Bilinear;
+            var px = new Color[n * n];
+            float h = (n - 1) * 0.5f;
+            const int rays = 7;
+            var angles = new float[rays];
+            for (int i = 0; i < rays; i++) angles[i] = (i / (float)rays) * 360f + 20f;
+            for (int y = 0; y < n; y++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = (x - h) / h, dy = (y - h) / h;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float angDeg = Mathf.Atan2(dy, dx) * Mathf.Rad2Deg;
+                    float best = 1f;
+                    for (int i = 0; i < rays; i++)
+                    {
+                        float wobble = (Mathf.PerlinNoise(r * 6f, i * 13.1f) - 0.5f) * 40f;
+                        float d = Mathf.Abs(Mathf.DeltaAngle(angDeg, angles[i] + wobble)) / 180f;
+                        if (d < best) best = d;
+                    }
+                    float line = Mathf.Clamp01(1f - best * 22f);
+                    float a = line * Mathf.Clamp01(r * 3f) * Mathf.Clamp01(1f - r);
+                    px[y * n + x] = new Color(0.05f, 0.04f, 0.03f, a);
+                }
+            }
+            crackTex.SetPixels(px);
+            crackTex.Apply(false, true);
+            return crackTex;
         }
 
         static void MakeTransparent(Material m)

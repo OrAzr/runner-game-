@@ -33,6 +33,22 @@ Guidelines for how Claude Code and the manager/tester work together on Outpost Z
 - Scripts/Enemies/EnemyAnimator.cs is a lightweight PlayableGraph clip player (same recipe as HeroAnimator, no Animator Controller asset); Scripts/Enemies/EnemyAvatar.cs loads the model, normalizes height, and shares one material per model across the crowd.
 - Art/model PRs for enemies should not touch gameplay tuning (hitRadius, speeds, HP, bite timing) - those stay in Zombie.cs/Boss.cs/Tuning.cs untouched.
 
+### Haptics
+- iOS-only feedback via Assets/Plugins/iOS/OZHaptics.mm (native UIFeedbackGenerator wrappers, extern "C",
+  DllImport("__Internal")) and Scripts/Core/Haptics.cs (the gameplay-facing wrapper; a no-op outside
+  `#if UNITY_IOS && !UNITY_EDITOR`). Haptics.Init() is called from GameManager.Awake.
+- Call sites: Damageable.TakeDamage (ShotHit on bullet hits), AutoShooter's flame "toasted" tick
+  (ShotHit), Zombie.Die/OnHit (Kill, shield-contact Light), Boss.OnHit/TakeDamage/Die (Light per hit,
+  Heavy per 10% HP threshold, Success+Heavy on death), Boss's slam impact block (Heavy),
+  SquadController.Lose (Medium for 1-2 lost, Heavy for more) and ApplyGate (Success/Warning),
+  HeroRook.ActivateShield (Selection then Medium), WeaponCrate.Die (Success), GameManager.EndRun
+  (Success/Error). The ON/OFF toggle lives in GameUI's tuning panel header, backed by Haptics.Enabled
+  (PlayerPrefs "outpostzero.haptics").
+- Untested on a physical device - the typecheck project never defines UNITY_IOS, so this only compiles
+  the no-op path; treat it as unverified until the owner confirms real haptic feedback on an iOS build.
+- OZHaptics.mm intentionally has no .meta checked in (Unity auto-imports it under Assets/Plugins/iOS on
+  the iOS build) - don't add one.
+
 ### Existing shipping rules
 - Never commit Unity noise: Packages/manifest.json, ProjectSettings, packages-lock.json, *.meta.
 - One PR per iOS build.

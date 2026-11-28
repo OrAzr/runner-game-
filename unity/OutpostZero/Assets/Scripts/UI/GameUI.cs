@@ -29,6 +29,11 @@ namespace OutpostZero
         RectTransform tuningContent;
         Text toastText;
         float toastT;
+        Image hapticsBtnImg;
+        Text hapticsBtnLabel;
+        Image damageFlash;
+        float damageFlashPeak, damageFlashTimer;
+        const float DamageFlashDuration = 0.3f;
         readonly List<(TuneSpec spec, Text text)> tuneRows = new List<(TuneSpec, Text)>();
 
         void Awake() { I = this; font = Prims.UIFont(); Build(); }
@@ -120,6 +125,8 @@ namespace OutpostZero
 
             BuildSelect(root);
             BuildTuning(root);
+            damageFlash = Img("DamageFlash", root, new Color(0.75f, 0.05f, 0.05f, 0f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            damageFlash.raycastTarget = false;
             menu.SetActive(false);
         }
 
@@ -254,6 +261,13 @@ namespace OutpostZero
             {
                 toastT -= Time.deltaTime;
                 var tc = toastText.color; tc.a = Mathf.Clamp01(toastT / 0.3f); toastText.color = tc;
+            }
+            if (damageFlashTimer > 0f && damageFlash != null)
+            {
+                damageFlashTimer -= Time.deltaTime;
+                float a = Mathf.Clamp01(damageFlashTimer / DamageFlashDuration) * damageFlashPeak;
+                var c = damageFlash.color; c.a = a; damageFlash.color = c;
+                if (damageFlashTimer <= 0f) damageFlashPeak = 0f;
             }
             if (tuning != null && tuning.activeSelf) return;
             if (select != null && select.activeSelf) { TickSelect(); return; }
@@ -410,6 +424,11 @@ namespace OutpostZero
             back.gameObject.AddComponent<Button>().onClick.AddListener(HideTuning);
             Txt("Label", back.transform, "BACK", 32, Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
+            hapticsBtnImg = Img("Haptics", tuning.transform, Palette.Teal, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-220, -120), new Vector2(-24, -30));
+            hapticsBtnImg.gameObject.AddComponent<Button>().onClick.AddListener(ToggleHaptics);
+            hapticsBtnLabel = Txt("Label", hapticsBtnImg.transform, "", 24, Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            RefreshHapticsButton();
+
             var viewportImg = Img("Viewport", tuning.transform, new Color(0, 0, 0, 0.001f), Vector2.zero, Vector2.one, new Vector2(20, 170), new Vector2(-20, -150));
             var viewportGo = viewportImg.gameObject;
             viewportGo.AddComponent<RectMask2D>();
@@ -525,7 +544,31 @@ namespace OutpostZero
             if (select != null) select.SetActive(false);
             if (stage != null) stage.Hide();
             RefreshTuningValues();
+            RefreshHapticsButton();
             tuning.SetActive(true);
+        }
+
+        void ToggleHaptics()
+        {
+            Haptics.Enabled = !Haptics.Enabled;
+            RefreshHapticsButton();
+        }
+
+        void RefreshHapticsButton()
+        {
+            if (hapticsBtnImg == null) return;
+            bool on = Haptics.Enabled;
+            hapticsBtnImg.color = on ? Palette.Teal : new Color(0.35f, 0.37f, 0.4f);
+            if (hapticsBtnLabel != null) hapticsBtnLabel.text = on ? "HAPTICS: ON" : "HAPTICS: OFF";
+        }
+
+        /// <summary>Red full-screen damage flash: cached Image, faded alpha, no new allocations per call.
+        /// strength is the peak alpha (0..1); concurrent calls within the fade window take the louder one.</summary>
+        public void DamageFlash(float strength)
+        {
+            if (damageFlash == null) return;
+            damageFlashPeak = Mathf.Max(damageFlashPeak, Mathf.Clamp01(strength));
+            damageFlashTimer = DamageFlashDuration;
         }
 
         void HideTuning()
