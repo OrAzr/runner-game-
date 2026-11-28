@@ -9,7 +9,7 @@ namespace OutpostZero
         static readonly Dictionary<Color, Material> cache = new Dictionary<Color, Material>();
         static Shader litShader, unlitShader, additiveShader, errorShader;
         static Material builtinFallback, additiveMat;
-        static Texture2D softCircle;
+        static Texture2D softCircle, flameTex;
         static bool missingShaderLogged;
 
         /// <summary>First shader that exists. Never returns a shader that would make new Material throw; logs once if every name misses.</summary>
@@ -122,6 +122,37 @@ namespace OutpostZero
             softCircle.SetPixels(px);
             softCircle.Apply(false, true);
             return softCircle;
+        }
+
+        /// <summary>Soft flame alpha mask: a radial falloff whose edge radius is perturbed by two
+        /// octaves of Perlin value noise, so it reads as a wispy flame silhouette rather than a hard
+        /// disc. Generated once, cached - no imported textures.</summary>
+        public static Texture2D FlameTexture()
+        {
+            if (flameTex != null) return flameTex;
+            const int n = 64;
+            flameTex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            flameTex.wrapMode = TextureWrapMode.Clamp;
+            flameTex.filterMode = FilterMode.Bilinear;
+            var px = new Color[n * n];
+            float h = (n - 1) * 0.5f;
+            for (int y = 0; y < n; y++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = (x - h) / h, dy = (y - h) / h;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float noise = Mathf.PerlinNoise(x * 0.18f, y * 0.18f) * 0.6f
+                        + Mathf.PerlinNoise(x * 0.42f + 50f, y * 0.42f + 50f) * 0.4f;
+                    float edgeRadius = Mathf.Lerp(0.72f, 1.22f, noise);
+                    float a = Mathf.Clamp01(1f - r / edgeRadius);
+                    a *= a;
+                    px[y * n + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+            flameTex.SetPixels(px);
+            flameTex.Apply(false, true);
+            return flameTex;
         }
 
         static void MakeTransparent(Material m)

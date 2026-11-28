@@ -55,6 +55,11 @@ namespace OutpostZero
         const float RecoilMax = 0.3f;
         const float RecoilSmoothTime = 0.15f;
 
+        // Camera shake on crossing a 10%-of-max-HP bucket (item 5) - hpTenth starts at 10 (full health) and
+        // only ever counts down, so this fires once per threshold crossed rather than once per hit.
+        int hpTenth = 10;
+        const float HpThresholdShake = 0.15f;
+
         protected override string ResourcePath => "Models/Boss/boss";
         protected override bool IsBossModel => true;
 
@@ -63,7 +68,7 @@ namespace OutpostZero
             Build(3.2f);
             // Floor the approach speed so a zero/near-zero level entry can never read as "the boss just
             // stands there" - it should always close the gap at a visibly threatening pace.
-            maxHp = hp = hpValue; speed = Mathf.Max(2.2f, walkSpeed); hitRadius = HitRadius;
+            maxHp = hp = hpValue; speed = Mathf.Max(2.2f, walkSpeed); hitRadius = HitRadius; hpTenth = 10;
             if (anim == null)
             {
                 skin[0].material.color = new Color(0.29f, 0.18f, 0.16f);
@@ -139,7 +144,7 @@ namespace OutpostZero
                         {
                             squad.Lose(Mathf.Max(1, Mathf.CeilToInt(squad.Count * 0.04f)), "boss");
                             Effects.Burst(sp + Vector3.up * 1.3f, 14, new Color(1f, 0.42f, 0.33f), 5f);
-                            gm.Shake(0.25f);
+                            gm.Shake(0.45f);
                         }
                     }
                 }
@@ -168,6 +173,12 @@ namespace OutpostZero
         {
             base.TakeDamage(amount, fromBullet);
             if (fromBullet && amount >= 0.9f) GameManager.I?.HitStop(0.04f);
+            int bucket = Mathf.FloorToInt(Mathf.Clamp01(hp / maxHp) * 10f);
+            if (bucket < hpTenth)
+            {
+                hpTenth = bucket;
+                GameManager.I?.Shake(HpThresholdShake);
+            }
         }
 
         protected override void Die()

@@ -170,7 +170,7 @@ namespace OutpostZero
             if (n <= 0) return;
             Count = Mathf.Max(0, Count - n);
             AudioManager.I?.Play(Sfx.SoldierLost, 0.75f, 1f, 0.06f);
-            GameManager.I.Shake(0.15f);
+            GameManager.I.Shake(reason == "zombie" ? 0.12f : 0.15f);
             Rook.PlayHitReaction();
             Debug.Log("[SQUAD] lose n=" + n + " reason=" + reason + " count=" + Count);
             if (Count <= 0) { Rook.PlayDeath(); GameManager.I.EndRun(false); }

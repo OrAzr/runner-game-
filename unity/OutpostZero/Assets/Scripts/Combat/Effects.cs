@@ -7,7 +7,7 @@ namespace OutpostZero
     public static class Effects
     {
         static ParticleSystem burstPs;
-        static Material particleMat;
+        static Material particleMat, flameMat;
         static bool shadersLogged;
 
         static readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
@@ -28,7 +28,24 @@ namespace OutpostZero
             return particleMat;
         }
 
-        static void PrepareRenderer(ParticleSystemRenderer r, Material mat)
+        /// <summary>Derives a fresh additive material off the same shader Prims.SharedAdditive() resolved
+        /// (never a new Shader.Find - reuses Prims' own stripped-build-safe fallback list) and swaps in the
+        /// procedural flame texture, so the flamethrower's particles read as a soft wispy flame instead of
+        /// SharedAdditive's hard-edged circle.</summary>
+        public static Material FlameMaterial()
+        {
+            if (flameMat != null) return flameMat;
+            var baseMat = PMat();
+            flameMat = baseMat != null ? new Material(baseMat) : null;
+            if (flameMat != null)
+            {
+                var tex = Prims.FlameTexture();
+                if (tex != null) flameMat.SetTexture("_MainTex", tex);
+            }
+            return flameMat;
+        }
+
+        internal static void PrepareRenderer(ParticleSystemRenderer r, Material mat)
         {
             r.enabled = true;
             r.renderMode = ParticleSystemRenderMode.Billboard;
@@ -64,7 +81,11 @@ namespace OutpostZero
         }
         public static void Spark(Vector3 pos) => Spark(pos, new Color(1f, 0.94f, 0.6f));
         public static void Spark(Vector3 pos, Color c) => Burst(pos, 4, c, 4.5f);
-        public static void Embers(Vector3 pos) { Burst(pos, 8, new Color(1f, 0.42f, 0.08f), 2.4f); Impact(pos, new Color(1f, 0.5f, 0.1f)); }
+        public static void Embers(Vector3 pos)
+        {
+            Burst(pos, 14, new Color(1f, 0.45f, 0.07f), 3.2f);
+            MuzzleFlash(pos, Vector3.up, new Color(1f, 0.55f, 0.12f), 0.68f);
+        }
         public static void Flash(Vector3 pos, Color c) => MuzzleFlash(pos, Vector3.forward, c, 0.22f);
 
         public static void MuzzleFlash(Vector3 pos, Vector3 dir, Color c, float size)
@@ -205,166 +226,252 @@ namespace OutpostZero
         }
     }
 
-    /// <summary>Particle stream plus unlit mesh jets parented to a muzzle. Local space so it stays on the moving squad.</summary>
+    /// <summary>Three particle systems (fire, smoke, embers) plus a pulsing muzzle flare, parented to a
+    /// muzzle. Local space so it stays on the moving squad. No lights, no imported textures - the flame
+    /// texture is Prims.FlameTexture(), generated once and shared with every FlameStream instance.</summary>
     public class FlameStream : MonoBehaviour
     {
-        ParticleSystem ps, smoke;
-        Transform[] jets;
-        Renderer[] jetR;
-        Transform shimmer;
+        ParticleSystem fire, smoke, embers;
+        Transform glow;
+        Renderer glowR;
+        readonly MaterialPropertyBlock glowBlock = new MaterialPropertyBlock();
         bool playing;
         public string ShaderLabel { get; private set; } = "null";
 
+        // Particles leave the muzzle at this speed; Tick(range) derives the lifetime that makes the
+        // stream's reach track the weapon's actual range (so a longer range still reaches its target)
+        // instead of a lifetime baked in at Build time.
+        const float MuzzleSpeed = 11f;
+        const float RangeOvershoot = 1.08f;
+        const float MinLifetime = 0.22f;
+
         public void Build()
         {
-            ps = gameObject.AddComponent<ParticleSystem>();
-            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            var main = ps.main;
+            var w = WeaponDef.Get(WeaponType.Flamethrower);
+            float coneDeg = Mathf.Clamp(Mathf.Atan(Mathf.Max(0.01f, w.cone)) * Mathf.Rad2Deg, 8f, 45f);
+
+            var mat = Effects.FlameMaterial();
+            ShaderLabel = Prims.ShaderName(mat);
+
+            fire = BuildFire(coneDeg, mat);
+            smoke = BuildSmoke(coneDeg);
+            embers = BuildEmbers(coneDeg, mat);
+            BuildGlow(mat);
+        }
+
+        ParticleSystem BuildFire(float coneDeg, Material mat)
+        {
+            var go = new GameObject("Fire");
+            go.transform.SetParent(transform, false);
+            var p = go.AddComponent<ParticleSystem>();
+            p.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = p.main;
             main.playOnAwake = false;
             main.loop = true;
             main.prewarm = false;
             main.duration = 1f;
-            main.startLifetime = 0.42f;
-            main.startSpeed = 11f;
-            main.startSize = new ParticleSystem.MinMaxCurve(0.28f, 0.62f);
-            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.92f, 0.35f), new Color(1f, 0.38f, 0.05f));
+            main.startLifetime = 0.4f;
+            main.startSpeed = MuzzleSpeed;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.2f, 0.3f);
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, 360f * Mathf.Deg2Rad);
+            main.startColor = Color.white;
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
             main.scalingMode = ParticleSystemScalingMode.Hierarchy;
-            main.maxParticles = 280;
-            main.gravityModifier = -0.15f;
-            var em = ps.emission;
+            main.maxParticles = 140;
+            main.gravityModifier = -0.05f;
+            var em = p.emission;
             em.enabled = false;
-            em.rateOverTime = 110f;
-            var shape = ps.shape;
+            em.rateOverTime = 95f;
+            var shape = p.shape;
             shape.enabled = true;
             shape.shapeType = ParticleSystemShapeType.Cone;
-            shape.angle = 14f;
-            shape.radius = 0.04f;
-            shape.rotation = Vector3.zero;
-            var col = ps.colorOverLifetime;
+            shape.angle = coneDeg;
+            shape.radius = 0.045f;
+            var size = p.sizeOverLifetime;
+            size.enabled = true;
+            // 0.2m start size growing to ~1.1m at the tip (4.4x over lifetime).
+            size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(1f, 4.4f)));
+            var rot = p.rotationOverLifetime;
+            rot.enabled = true;
+            rot.z = new ParticleSystem.MinMaxCurve(-120f * Mathf.Deg2Rad, 120f * Mathf.Deg2Rad);
+            var noise = p.noise;
+            noise.enabled = true;
+            noise.strength = 0.22f;
+            noise.frequency = 0.6f;
+            noise.scrollSpeed = 1.1f;
+            noise.damping = true;
+            noise.quality = ParticleSystemNoiseQuality.Low;
+            var col = p.colorOverLifetime;
             col.enabled = true;
             var g = new Gradient();
             g.SetKeys(
-                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(1f, 0.35f, 0.05f), 1f) },
-                new[] { new GradientAlphaKey(0.95f, 0f), new GradientAlphaKey(0f, 1f) });
+                new[]
+                {
+                    new GradientColorKey(new Color(1f, 0.96f, 0.82f), 0f),
+                    new GradientColorKey(new Color(1f, 0.86f, 0.25f), 0.18f),
+                    new GradientColorKey(new Color(1f, 0.46f, 0.08f), 0.5f),
+                    new GradientColorKey(new Color(0.5f, 0.08f, 0.03f), 0.8f),
+                    new GradientColorKey(new Color(0.3f, 0.05f, 0.02f), 1f),
+                },
+                new[]
+                {
+                    new GradientAlphaKey(1f, 0f),
+                    new GradientAlphaKey(0.95f, 0.3f),
+                    new GradientAlphaKey(0.6f, 0.7f),
+                    new GradientAlphaKey(0f, 1f),
+                });
             col.color = g;
-            var mat = Prims.SharedAdditive();
-            if (mat == null) mat = Prims.Unlit(new Color(1f, 0.5f, 0.08f));
-            ShaderLabel = Prims.ShaderName(mat);
-            var rend = GetComponent<ParticleSystemRenderer>();
-            rend.enabled = true;
-            rend.renderMode = ParticleSystemRenderMode.Billboard;
-            rend.alignment = ParticleSystemRenderSpace.View;
-            rend.sharedMaterial = mat;
-            rend.shadowCastingMode = ShadowCastingMode.Off;
-            rend.receiveShadows = false;
-            rend.minParticleSize = 0.01f;
-            rend.maxParticleSize = 0.8f;
+            Effects.PrepareRenderer(go.GetComponent<ParticleSystemRenderer>(), mat);
+            return p;
+        }
 
-            var smokeGo = new GameObject("Smoke");
-            smokeGo.transform.SetParent(transform, false);
-            smoke = smokeGo.AddComponent<ParticleSystem>();
-            smoke.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            var sm = smoke.main;
-            sm.playOnAwake = false;
-            sm.loop = true;
-            sm.startLifetime = 1.15f;
-            sm.startSpeed = 0.45f;
-            sm.startSize = new ParticleSystem.MinMaxCurve(0.22f, 0.48f);
-            sm.startColor = new Color(0.32f, 0.32f, 0.32f, 0.45f);
-            sm.simulationSpace = ParticleSystemSimulationSpace.Local;
-            sm.scalingMode = ParticleSystemScalingMode.Hierarchy;
-            sm.maxParticles = 80;
-            sm.gravityModifier = -0.35f;
-            var se = smoke.emission;
-            se.enabled = false;
-            se.rateOverTime = 16f;
-            var ss = smoke.shape;
-            ss.enabled = true;
-            ss.shapeType = ParticleSystemShapeType.Sphere;
-            ss.radius = 0.12f;
-            var smokeMat = mat != null ? new Material(mat) : Prims.Unlit(new Color(0.3f, 0.3f, 0.3f));
-            if (smokeMat != null)
+        ParticleSystem BuildSmoke(float coneDeg)
+        {
+            var go = new GameObject("Smoke");
+            go.transform.SetParent(transform, false);
+            var p = go.AddComponent<ParticleSystem>();
+            p.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = p.main;
+            main.playOnAwake = false;
+            main.loop = true;
+            main.prewarm = false;
+            main.duration = 1f;
+            main.startLifetime = 0.9f;
+            main.startSpeed = 1.6f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.4f, 0.75f);
+            main.startColor = new Color(0.3f, 0.29f, 0.27f, 0.35f);
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            main.scalingMode = ParticleSystemScalingMode.Hierarchy;
+            main.maxParticles = 40;
+            main.gravityModifier = -0.25f;
+            var em = p.emission;
+            em.enabled = false;
+            em.rateOverTime = 11f;
+            var shape = p.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = coneDeg * 0.7f;
+            shape.radius = 0.05f;
+            var col = p.colorOverLifetime;
+            col.enabled = true;
+            var g = new Gradient();
+            g.SetKeys(
+                new[] { new GradientColorKey(new Color(0.32f, 0.3f, 0.28f), 0f), new GradientColorKey(new Color(0.18f, 0.17f, 0.16f), 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.3f, 0.3f), new GradientAlphaKey(0f, 1f) });
+            col.color = g;
+            // Non-additive alpha blend (true transparency, not glowing) via Prims' own Lit fallback chain -
+            // a unique instance so tinting/texturing it doesn't bleed into every other cached-by-color Mat().
+            var smokeMat = Prims.Mat(new Color(0.3f, 0.29f, 0.27f, 0.3f), true);
+            var tex = Prims.FlameTexture();
+            if (tex != null)
             {
-                smokeMat.SetColor("_Color", new Color(0.28f, 0.28f, 0.28f, 0.4f));
-                smokeMat.SetColor("_TintColor", new Color(0.28f, 0.28f, 0.28f, 0.4f));
+                if (smokeMat.HasProperty("_MainTex")) smokeMat.SetTexture("_MainTex", tex);
+                else if (smokeMat.HasProperty("_BaseMap")) smokeMat.SetTexture("_BaseMap", tex);
             }
-            var smokeRend = smokeGo.GetComponent<ParticleSystemRenderer>();
-            smokeRend.enabled = true;
-            smokeRend.renderMode = ParticleSystemRenderMode.Billboard;
-            smokeRend.alignment = ParticleSystemRenderSpace.View;
-            smokeRend.sharedMaterial = smokeMat;
-            smokeRend.shadowCastingMode = ShadowCastingMode.Off;
-            smokeRend.receiveShadows = false;
+            var rend = go.GetComponent<ParticleSystemRenderer>();
+            Effects.PrepareRenderer(rend, smokeMat);
+            rend.maxParticleSize = 1.2f;
+            return p;
+        }
 
-            var heatMat = mat != null ? new Material(mat) : Prims.Unlit(new Color(1f, 0.45f, 0.1f, 0.25f));
-            if (heatMat != null)
-            {
-                heatMat.SetColor("_Color", new Color(1f, 0.45f, 0.12f, 0.22f));
-                heatMat.SetColor("_TintColor", new Color(1f, 0.45f, 0.12f, 0.22f));
-            }
-            var heat = Prims.Part(PrimitiveType.Quad, transform, new Vector3(0f, 0.05f, 1.2f), new Vector3(0.7f, 0.45f, 1f), heatMat);
-            heat.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
-            shimmer = heat.transform;
-            var heatR = heat.GetComponent<Renderer>();
-            heatR.shadowCastingMode = ShadowCastingMode.Off;
-            heatR.enabled = false;
+        ParticleSystem BuildEmbers(float coneDeg, Material mat)
+        {
+            var go = new GameObject("Embers");
+            go.transform.SetParent(transform, false);
+            var p = go.AddComponent<ParticleSystem>();
+            p.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = p.main;
+            main.playOnAwake = false;
+            main.loop = true;
+            main.prewarm = false;
+            main.duration = 1f;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.4f, 0.7f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(2.5f, 5.5f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.04f, 0.09f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.85f, 0.35f), new Color(1f, 0.45f, 0.08f));
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            main.scalingMode = ParticleSystemScalingMode.Hierarchy;
+            main.maxParticles = 45;
+            main.gravityModifier = 0.55f; // sparks arc and fall, unlike the rising fire/smoke
+            var em = p.emission;
+            em.enabled = false;
+            em.rateOverTime = 60f;
+            var shape = p.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = coneDeg * 1.1f;
+            shape.radius = 0.05f;
+            var col = p.colorOverLifetime;
+            col.enabled = true;
+            var g = new Gradient();
+            g.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(1f, 0.4f, 0.07f), 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
+            col.color = g;
+            Effects.PrepareRenderer(go.GetComponent<ParticleSystemRenderer>(), mat);
+            return p;
+        }
 
-            jets = new Transform[3];
-            jetR = new Renderer[3];
-            Color[] colors = { new Color(1f, 0.9f, 0.25f), new Color(1f, 0.48f, 0.06f), new Color(0.85f, 0.18f, 0.04f) };
-            for (int i = 0; i < jets.Length; i++)
-            {
-                var jet = Prims.Part(PrimitiveType.Cube, transform, new Vector3((i - 1) * 0.04f, 0f, 0.6f), new Vector3(0.16f, 0.1f, 1.2f), Prims.Unlit(colors[i]));
-                jetR[i] = jet.GetComponent<Renderer>();
-                jetR[i].shadowCastingMode = ShadowCastingMode.Off;
-                jetR[i].enabled = false;
-                jets[i] = jet.transform;
-            }
+        void BuildGlow(Material mat)
+        {
+            var go = Prims.Part(PrimitiveType.Quad, transform, new Vector3(0f, 0.02f, 0.08f), Vector3.one * 0.4f, mat);
+            go.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            go.AddComponent<FaceCamera>();
+            glow = go.transform;
+            glowR = go.GetComponent<Renderer>();
+            glowR.enabled = false;
         }
 
         public void SetPlaying(bool on)
         {
-            if (ps == null || on == playing) return;
+            if (fire == null || on == playing) return;
             playing = on;
-            var em = ps.emission;
+            SetEmitting(fire, on);
+            SetEmitting(smoke, on);
+            SetEmitting(embers, on);
+            if (glowR != null) glowR.enabled = on;
+        }
+
+        static void SetEmitting(ParticleSystem p, bool on)
+        {
+            if (p == null) return;
+            var em = p.emission;
             em.enabled = on;
-            if (on) ps.Play(true);
-            else ps.Stop(true, ParticleSystemStopBehavior.StopEmitting);
-            if (smoke != null)
-            {
-                var sem = smoke.emission;
-                sem.enabled = on;
-                if (on) smoke.Play(true);
-                else smoke.Stop(true, ParticleSystemStopBehavior.StopEmitting);
-            }
-            if (shimmer != null)
-            {
-                var sr = shimmer.GetComponent<Renderer>();
-                if (sr != null) sr.enabled = on;
-            }
-            for (int i = 0; i < jetR.Length; i++) if (jetR[i] != null) jetR[i].enabled = on;
+            if (on) p.Play(true);
+            else p.Stop(true, ParticleSystemStopBehavior.StopEmitting);
         }
 
         public void Tick(float range)
         {
-            if (!playing || jets == null) return;
+            if (!playing || fire == null) return;
             float scaleZ = Mathf.Max(0.001f, transform.lossyScale.z);
-            for (int i = 0; i < jets.Length; i++)
+            float worldRange = range / scaleZ;
+            float lifetime = Mathf.Max(MinLifetime, worldRange * RangeOvershoot / MuzzleSpeed);
+
+            var main = fire.main;
+            main.startLifetime = lifetime;
+
+            if (smoke != null)
             {
-                float flick = 0.72f + 0.28f * Mathf.Abs(Mathf.Sin(Time.time * (26f + i * 11f) + i * 1.7f));
-                float len = Mathf.Max(0.4f, range * (0.42f + i * 0.22f) * flick / scaleZ);
-                float w = (0.1f + i * 0.04f) * flick;
-                jets[i].localScale = new Vector3(w, w * 0.45f, len);
-                jets[i].localPosition = new Vector3((i - 1) * 0.05f, 0.01f * i, len * 0.5f);
+                var sm = smoke.main;
+                sm.startLifetime = lifetime * 2.2f;
+                smoke.transform.localPosition = new Vector3(0f, 0.15f, worldRange * 0.75f);
             }
-            float end = Mathf.Max(0.5f, range * 0.82f / scaleZ);
-            if (smoke != null) smoke.transform.localPosition = new Vector3(0f, 0.15f, end);
-            if (shimmer != null)
+            if (embers != null)
             {
-                float flick = 0.75f + 0.25f * Mathf.Abs(Mathf.Sin(Time.time * 23f));
-                shimmer.localPosition = new Vector3(0f, 0.04f, end * 0.62f);
-                shimmer.localScale = new Vector3(0.55f * flick, 0.32f * flick, 1f);
+                var em = embers.main;
+                em.startLifetime = new ParticleSystem.MinMaxCurve(lifetime * 0.5f, lifetime * 0.85f);
+            }
+            if (glow != null)
+            {
+                float pulse = 0.78f + 0.3f * Mathf.PerlinNoise(Time.time * 7.3f, 0.5f);
+                glow.localScale = Vector3.one * (0.38f * pulse);
+                glowBlock.Clear();
+                var c = new Color(1f, 0.82f, 0.35f, pulse);
+                glowBlock.SetColor("_Color", c);
+                glowBlock.SetColor("_TintColor", c);
+                glowBlock.SetColor("_BaseColor", c);
+                if (glowR != null) glowR.SetPropertyBlock(glowBlock);
             }
         }
     }
