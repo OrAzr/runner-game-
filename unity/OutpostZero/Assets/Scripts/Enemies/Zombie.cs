@@ -62,6 +62,13 @@ namespace OutpostZero
             phase = Random.value * 6f;
             if (!BuildRigged()) BuildPrimitive(scale);
             restScale = transform.localScale;
+            // Face the squad (which approaches from -Z) immediately instead of the model's authored +Z
+            // rest pose - without this a zombie stood with its back to the squad until aggroRange flipped
+            // it around in Update, which read as a visible snap-turn right as it started moving.
+            transform.rotation = Quaternion.LookRotation(anim != null ? Vector3.back : Vector3.forward);
+            // Idle shamble in place (no root motion baked into the clip either way) so it reads as alive
+            // rather than standing in a frozen bind pose before it's close enough to aggro.
+            anim?.Play("Walking", true, animStartTime, 0.4f);
         }
 
         bool BuildRigged()

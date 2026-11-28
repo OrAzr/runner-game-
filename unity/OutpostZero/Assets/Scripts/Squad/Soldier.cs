@@ -11,7 +11,7 @@ namespace OutpostZero
         SoldierAvatar avatar;
         WeaponVisual weapon;
         float bobSeed;
-        Vector3 smoothVel;
+        float smoothVelZ;
 
         public static Soldier Create(Transform parent)
         {
@@ -20,6 +20,9 @@ namespace OutpostZero
             s.avatar = SoldierAvatar.Build(go.transform);
             s.weapon = s.avatar.Weapon;
             s.bobSeed = Random.value * 10f;
+            // Starts in Running on the very first frame (never Idle) so a fresh recruit easing into its
+            // slot already reads as moving instead of standing still until the next Tick call.
+            s.avatar.Tick(true);
             return s;
         }
 
@@ -27,19 +30,15 @@ namespace OutpostZero
 
         public void Tick(Vector3 slot, bool moving, float dt, float lean, float hw)
         {
-            // SmoothDamp (critically damped, frame-rate independent) instead of a per-soldier-k Lerp: the old
-            // Lerp plus an independent per-soldier sine bob/tilt made the whole trailing group read as a
-            // jittery blob since every soldier was relatively out of phase with its neighbors. One shared
-            // smoothTime keeps the pack moving together in a stable formation.
-            const float smoothTime = 0.16f;
+            // Rigid formation on x: snaps straight to its slot every frame, the same direct-mapped steering
+            // Rook himself now uses (SquadController.Update), so the whole pack pans in lockstep with no
+            // per-soldier lateral lag/overshoot. Z keeps a short SmoothDamp catch-up - the only axis that
+            // still needs easing, so a freshly spawned recruit can visibly close its spawn offset into the
+            // slot instead of popping straight there.
+            const float zCatchUpTime = 0.16f;
             var p = transform.position;
-            Vector3 target = new Vector3(slot.x, 0f, slot.z);
-            p = Vector3.SmoothDamp(p, target, ref smoothVel, smoothTime);
-            // SmoothDamp can overshoot its target when the target itself jumps quickly (a hard steering
-            // reversal snaps every column's clamped slot.x sideways in one frame), which let the leftmost/
-            // rightmost column punch through the road barriers; re-clamping the actual smoothed position
-            // closes that gap regardless of how big the overshoot is.
-            p.x = Mathf.Clamp(p.x, -hw, hw);
+            p.x = Mathf.Clamp(slot.x, -hw, hw);
+            p.z = Mathf.SmoothDamp(p.z, slot.z, ref smoothVelZ, zCatchUpTime);
             // The rigged model plays its own Running clip, so the old procedural hop (added on top of every
             // frame's pose) doubled up with the clip's own motion; the primitive fallback has no locomotion
             // animation of its own, so it still gets the bob.

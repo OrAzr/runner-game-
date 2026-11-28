@@ -69,18 +69,26 @@ namespace OutpostZero
             {
                 var p = transform.position;
                 float prevZ = p.z;
+                float prevX = p.x;
                 if (gm.State == GameState.Running) p.z = Mathf.Min(level.bossDistance, p.z + level.runSpeed * dt);
-                float err = input.TargetX - p.x;
-                float desired = Mathf.Clamp(err * 8f, -10f, 10f);
-                vx = Mathf.Lerp(vx, desired, Mathf.Min(1f, dt * 12f));
                 // Margin scales with Rook's visual size (RookAvatar.GameplayScale) so his wider silhouette at
                 // 2.5x still clears the road edge/gate posts instead of clipping through them at full steer.
                 // The multiplier is bigger than his static bind-pose half-width: the Run_and_Shoot clip swings
                 // his gun arm out to the side while running, and that reach was clipping through the barriers
                 // even with the margin PR #13 tuned against the (arms-in) bind pose.
                 float edgeMargin = 0.75f * RookAvatar.GameplayScale;
-                p.x = Mathf.Clamp(p.x + vx * dt, -level.roadHalfWidth + edgeMargin, level.roadHalfWidth - edgeMargin);
+                // Direct-mapped steering: x tracks input.TargetX every frame instead of easing through a
+                // spring/P-controller, so panning reads as instant rather than lagging and overshooting into
+                // place. MaxStepPerSecond only guards a single-frame teleport on a huge TargetX jump (e.g. a
+                // dragged finger lifting and landing elsewhere) - at 60fps it's far above any real per-frame
+                // input delta, so it never throttles normal steering.
+                const float MaxStepPerSecond = 40f;
+                float targetX = Mathf.Clamp(input.TargetX, -level.roadHalfWidth + edgeMargin, level.roadHalfWidth - edgeMargin);
+                p.x = Mathf.MoveTowards(p.x, targetX, MaxStepPerSecond * dt);
                 BlockOnBoss(gm, ref p, edgeMargin);
+                // vx now carries this frame's actual lateral delta (not a smoothed desired-velocity) - it only
+                // feeds the formation's lean/sway cosmetics (see Formation.Offset), never gates movement itself.
+                vx = dt > 0.0001f ? (p.x - prevX) / dt : 0f;
                 lean = Mathf.Lerp(lean, Mathf.Clamp(-vx * 3.2f, -18f, 18f), Mathf.Min(1f, dt * 9f));
                 transform.position = p;
                 float rawSpeed = dt > 0.0001f ? (p.z - prevZ) / dt : 0f;
@@ -149,15 +157,21 @@ namespace OutpostZero
         Soldier SpawnSoldier(int i, int vis)
         {
             var s = Soldier.Create(transform.parent);
-            s.ShowWeapon(Shooter != null ? Shooter.Current : WeaponType.AssaultRifle);
+            // Rank-and-file always carry the rifle - pickup weapons (flamethrower/shotgun) are Rook-only.
+            s.ShowWeapon(WeaponType.AssaultRifle);
             s.transform.position = transform.position + Formation.Offset(i, vis, vx, spacing, Time.time) + Vector3.back * 1.8f;
+            // Face the squad's own heading immediately (yaw 0, same as Rook) instead of leaving the
+            // default/last rotation in place - never eased, never a LookAt(Rook), so a recruit never reads
+            // as standing with its back to him before snapping around.
+            s.transform.rotation = transform.rotation;
             return s;
         }
 
+        /// <summary>Rook only - rank-and-file soldiers always show the assault rifle (see SpawnSoldier) so a
+        /// flamethrower/shotgun pickup never visually propagates to the whole squad.</summary>
         public void ShowWeapon(WeaponType type)
         {
             if (Rook != null) Rook.ShowWeapon(type);
-            for (int i = 1; i < soldiers.Count; i++) if (soldiers[i] != null) soldiers[i].ShowWeapon(type);
         }
 
         /// <summary>Muzzle positions of visible bodies (Rook first).</summary>
