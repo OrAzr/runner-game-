@@ -15,6 +15,18 @@ namespace OutpostZero
         static float groanCooldown;
         bool waveScaled;
 
+        // Hit-feedback scale pop (item 3): a tiny 1.0 -> 1.06 -> 1.0 bump on every hit, applied to this
+        // whole transform (which cascades to the rigged body's child root the same way a parent scale
+        // always cascades to its children) rather than baseScale, since baseScale is only actually applied
+        // to transform.localScale for the primitive fallback body - restScale instead captures whatever the
+        // resting localScale really is for either body type.
+        Vector3 restScale = Vector3.one;
+        float popT = -1f;
+        float popCooldown;
+        const float PopDuration = 0.08f;
+        const float PopBump = 0.06f;
+        const float FlamePopInterval = 0.15f;
+
         /// <summary>Historical reference height (metres) the old box placeholder/hitRadius formula was tuned
         /// against - the rigged body's actual height now comes from TargetHeight/BossTargetHeight below, but
         /// hitRadius is still expressed as a scale factor off this baseline so it grows in proportion.</summary>
@@ -49,6 +61,7 @@ namespace OutpostZero
             hitRadius = Mathf.Min(MaxHitRadius, 0.45f * (TargetHeight / BaseHeight));
             phase = Random.value * 6f;
             if (!BuildRigged()) BuildPrimitive(scale);
+            restScale = transform.localScale;
         }
 
         bool BuildRigged()
@@ -92,6 +105,8 @@ namespace OutpostZero
                 armR.localRotation = Quaternion.Euler(-Mathf.Sin(phase) * 15f, 0, 0);
             }
             Flash(dt);
+            if (popCooldown > 0f) popCooldown -= dt;
+            TickPop(dt);
             if (!gm.IsPlaying) return;
             var squad = gm.Squad; var sp = squad.transform.position; var p = transform.position;
             float dz = p.z - sp.z;
@@ -113,8 +128,13 @@ namespace OutpostZero
             // trigger a loss metres before a zombie was anywhere near a visible soldier.
             if (squad.TouchesBody(p, hitRadius))
             {
-                if (squad.Rook.ShieldActive) { gm.Kills++; AudioManager.I?.Play(Sfx.ZombieHit, 0.6f); Effects.Spark(p + Vector3.up, new Color(0.6f, 0.94f, 0.94f)); }
-                else squad.Lose(Mathf.Max(0, Mathf.RoundToInt(Tuning.Current.zombieContactDamageMult)), "zombie");
+                if (squad.Rook.ShieldActive) { gm.Kills++; AudioManager.I?.Play(Sfx.ZombieHit, 0.6f); Effects.Spark(p + Vector3.up, new Color(0.6f, 0.94f, 0.94f)); Haptics.Light(); }
+                else
+                {
+                    int n = Mathf.Max(0, Mathf.RoundToInt(Tuning.Current.zombieContactDamageMult));
+                    squad.Lose(n, "zombie");
+                    if (n > 0) GameUI.I?.DamageFlash(0.15f);
+                }
                 Alive = false; gm.Unregister(this);
                 Effects.Burst(p + Vector3.up, 10, new Color(0.56f, 0.69f, 0.29f), 4f);
                 // Pop() grows and floats the zombie in place for its last 0.16s - played at the raw
@@ -142,6 +162,7 @@ namespace OutpostZero
             hp *= scale; maxHp *= scale;
         }
 
+        static readonly Color FlashTint = new Color(1f, 0.95f, 0.55f);
         static readonly MaterialPropertyBlock hitBlock = new MaterialPropertyBlock();
         protected void Flash(float dt)
         {
@@ -152,7 +173,7 @@ namespace OutpostZero
             {
                 var r = skin[i];
                 if (r == null) continue;
-                var c = white || r.sharedMaterial == null ? Color.white : r.sharedMaterial.color;
+                var c = white || r.sharedMaterial == null ? FlashTint : r.sharedMaterial.color;
                 hitBlock.Clear();
                 hitBlock.SetColor("_Color", c);
                 hitBlock.SetColor("_BaseColor", c);
@@ -160,21 +181,46 @@ namespace OutpostZero
             }
         }
 
+        void TriggerPop() { popT = 0f; }
+
+        void TickPop(float dt)
+        {
+            if (popT < 0f) return;
+            popT += dt;
+            float k = Mathf.Clamp01(popT / PopDuration);
+            float bump = Mathf.Sin(k * Mathf.PI) * PopBump;
+            transform.localScale = restScale * (1f + bump);
+            if (popT >= PopDuration) { popT = -1f; transform.localScale = restScale; }
+        }
+
         protected override void OnHit(bool fromBullet, float amount)
         {
-            if (!fromBullet) return;
-            var p = transform.position;
-            p.z += 0.16f;
-            transform.position = p;
-            if (amount >= 0.9f) Effects.Number(p + Vector3.up * 1.6f, Mathf.Max(1, Mathf.RoundToInt(amount)).ToString(), new Color(1f, 0.89f, 0.48f));
+            if (fromBullet)
+            {
+                var p = transform.position;
+                p.z += 0.16f;
+                transform.position = p;
+                if (amount >= 0.9f) Effects.Number(p + Vector3.up * 1.6f, Mathf.Max(1, Mathf.RoundToInt(amount)).ToString(), new Color(1f, 0.89f, 0.48f));
+                TriggerPop();
+            }
+            // Flame damage lands every frame while the cone overlaps - rate-limit the scale pop (not the
+            // flash, which should read as a continuous burn) so it doesn't fire at 60Hz per target.
+            else if (popCooldown <= 0f)
+            {
+                popCooldown = FlamePopInterval;
+                TriggerPop();
+            }
         }
 
         protected override void Die()
         {
             GameManager.I.Kills++;
+            Haptics.Kill();
             AudioManager.I?.Play(Sfx.ZombieHit, 0.72f, Random.Range(0.9f, 1.14f), 0.05f);
-            Effects.Burst(transform.position + Vector3.up, 12, new Color(0.56f, 0.69f, 0.29f), 4.5f);
-            Effects.Spark(transform.position + Vector3.up, new Color(0.84f, 1f, 0.6f));
+            var p = transform.position + Vector3.up;
+            Effects.Impact(p, new Color(1f, 0.95f, 0.65f));
+            Effects.Burst(p, 22, new Color(0.56f, 0.69f, 0.29f), 5.5f);
+            Effects.Spark(p, new Color(0.84f, 1f, 0.6f));
             StartCoroutine(Pop(false));
         }
 

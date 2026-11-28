@@ -29,6 +29,7 @@ namespace OutpostZero
             AudioManager.I?.Play(Sfx.CrateOpen);
             Effects.Burst(transform.position + Vector3.up * 0.8f, 24, Palette.Orange, 5f);
             GameManager.I.Squad.Shooter.GiveWeapon(weapon, duration);
+            Haptics.Success();
             Destroy(gameObject);
         }
     }

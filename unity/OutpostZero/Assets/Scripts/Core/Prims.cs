@@ -7,9 +7,9 @@ namespace OutpostZero
     public static class Prims
     {
         static readonly Dictionary<Color, Material> cache = new Dictionary<Color, Material>();
-        static Shader litShader, unlitShader, additiveShader, errorShader;
-        static Material builtinFallback, additiveMat;
-        static Texture2D softCircle;
+        static Shader litShader, unlitShader, additiveShader, alphaBlendShader, errorShader;
+        static Material builtinFallback, additiveMat, alphaBlendMat;
+        static Texture2D softCircle, flameTex, ringTex, crackTex;
         static bool missingShaderLogged;
 
         /// <summary>First shader that exists. Never returns a shader that would make new Material throw; logs once if every name misses.</summary>
@@ -94,13 +94,49 @@ namespace OutpostZero
             return additiveMat;
         }
 
+        /// <summary>One shared alpha-blended (non-additive) particle material, for FX that must occlude
+        /// what's behind their dark pixels (crack decal) or read as true soft-edged smoke/dust rather than a
+        /// glow (dust, debris) - SharedAdditive's shader list is additive-only, so this resolves its own
+        /// alpha-blended particle shader instead of reusing it.</summary>
+        public static Material SharedAlphaBlend()
+        {
+            if (alphaBlendMat != null) return alphaBlendMat;
+            if (alphaBlendShader == null)
+                alphaBlendShader = FindShader(
+                    "Legacy Shaders/Particles/Alpha Blended",
+                    "Particles/Alpha Blended",
+                    "Mobile/Particles/Alpha Blended",
+                    "Universal Render Pipeline/Particles/Unlit",
+                    "Particles/Standard Unlit",
+                    "Sprites/Default",
+                    "Unlit/Transparent",
+                    "Unlit/Color");
+            alphaBlendMat = MaterialFor(alphaBlendShader, Color.white);
+            if (alphaBlendMat == null) return builtinFallback;
+            MakeTransparent(alphaBlendMat);
+            var tex = SoftCircle();
+            if (tex != null) SetAnyTexture(alphaBlendMat, tex);
+            alphaBlendMat.SetColor("_TintColor", Color.white);
+            alphaBlendMat.SetColor("_Color", Color.white);
+            return alphaBlendMat;
+        }
+
+        /// <summary>Sets whichever of the two common base-texture property names the shader actually has -
+        /// URP shaders use _BaseMap, legacy/built-in shaders use _MainTex.</summary>
+        public static void SetAnyTexture(Material m, Texture2D tex)
+        {
+            if (m == null || tex == null) return;
+            if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", tex);
+            else if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
+        }
+
         public static string ShaderName(Material m)
         {
             if (m == null || m.shader == null) return "null";
             return m.shader.name;
         }
 
-        static Texture2D SoftCircle()
+        public static Texture2D SoftCircle()
         {
             if (softCircle != null) return softCircle;
             const int n = 64;
@@ -124,13 +160,120 @@ namespace OutpostZero
             return softCircle;
         }
 
+        /// <summary>Soft flame alpha mask: a radial falloff whose edge radius is perturbed by two
+        /// octaves of Perlin value noise, so it reads as a wispy flame silhouette rather than a hard
+        /// disc. Generated once, cached - no imported textures.</summary>
+        public static Texture2D FlameTexture()
+        {
+            if (flameTex != null) return flameTex;
+            const int n = 64;
+            flameTex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            flameTex.wrapMode = TextureWrapMode.Clamp;
+            flameTex.filterMode = FilterMode.Bilinear;
+            var px = new Color[n * n];
+            float h = (n - 1) * 0.5f;
+            for (int y = 0; y < n; y++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = (x - h) / h, dy = (y - h) / h;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float noise = Mathf.PerlinNoise(x * 0.18f, y * 0.18f) * 0.6f
+                        + Mathf.PerlinNoise(x * 0.42f + 50f, y * 0.42f + 50f) * 0.4f;
+                    float edgeRadius = Mathf.Lerp(0.72f, 1.22f, noise);
+                    float a = Mathf.Clamp01(1f - r / edgeRadius);
+                    a *= a;
+                    px[y * n + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+            flameTex.SetPixels(px);
+            flameTex.Apply(false, true);
+            return flameTex;
+        }
+
+        /// <summary>Soft expanding-ring alpha mask (bright band around r≈0.78, falling off to both sides) -
+        /// used by the boss slam's ground shockwave. Generated once, cached - no imported textures.</summary>
+        public static Texture2D RingTexture()
+        {
+            if (ringTex != null) return ringTex;
+            const int n = 64;
+            ringTex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            ringTex.wrapMode = TextureWrapMode.Clamp;
+            ringTex.filterMode = FilterMode.Bilinear;
+            var px = new Color[n * n];
+            float h = (n - 1) * 0.5f;
+            for (int y = 0; y < n; y++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = (x - h) / h, dy = (y - h) / h;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float band = 1f - Mathf.Abs(r - 0.78f) / 0.38f;
+                    float a = Mathf.Clamp01(band);
+                    a *= a;
+                    // RGB premultiplied by alpha: additive shaders that use a straight "Blend One One"
+                    // (ignoring the texture's alpha channel in the blend math) would otherwise add full
+                    // white across the whole quad instead of just the ring band.
+                    px[y * n + x] = new Color(a, a, a, a);
+                }
+            }
+            ringTex.SetPixels(px);
+            ringTex.Apply(false, true);
+            return ringTex;
+        }
+
+        /// <summary>Dark cracked-ground alpha mask: several jagged rays radiating from center, perturbed by
+        /// Perlin noise so they read as fractures rather than straight spokes. Generated once, cached - no
+        /// imported textures.</summary>
+        public static Texture2D CrackTexture()
+        {
+            if (crackTex != null) return crackTex;
+            const int n = 64;
+            crackTex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            crackTex.wrapMode = TextureWrapMode.Clamp;
+            crackTex.filterMode = FilterMode.Bilinear;
+            var px = new Color[n * n];
+            float h = (n - 1) * 0.5f;
+            const int rays = 7;
+            var angles = new float[rays];
+            for (int i = 0; i < rays; i++) angles[i] = (i / (float)rays) * 360f + 20f;
+            for (int y = 0; y < n; y++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = (x - h) / h, dy = (y - h) / h;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float angDeg = Mathf.Atan2(dy, dx) * Mathf.Rad2Deg;
+                    float best = 1f;
+                    for (int i = 0; i < rays; i++)
+                    {
+                        float wobble = (Mathf.PerlinNoise(r * 6f, i * 13.1f) - 0.5f) * 40f;
+                        float d = Mathf.Abs(Mathf.DeltaAngle(angDeg, angles[i] + wobble)) / 180f;
+                        if (d < best) best = d;
+                    }
+                    float line = Mathf.Clamp01(1f - best * 10f);
+                    float a = line * Mathf.Clamp01(r * 3f) * Mathf.Clamp01(1f - r);
+                    px[y * n + x] = new Color(0.02f, 0.015f, 0.01f, a);
+                }
+            }
+            crackTex.SetPixels(px);
+            crackTex.Apply(false, true);
+            return crackTex;
+        }
+
         static void MakeTransparent(Material m)
         {
             // Built-in Standard shader transparent setup (ignored harmlessly by other shaders)
             m.SetFloat("_Mode", 3); m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
             m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha); m.SetInt("_ZWrite", 0);
             m.DisableKeyword("_ALPHATEST_ON"); m.EnableKeyword("_ALPHABLEND_ON"); m.renderQueue = 3000;
-            m.SetFloat("_Surface", 1); // URP
+            // URP Lit/particle shaders pick an Opaque-vs-Transparent shader PASS based on this keyword, not
+            // just the _Surface/_Blend property values - without it a script-created "transparent" material
+            // can still render fully opaque (texture alpha ignored) in a build. _ALPHAPREMULTIPLY_ON is
+            // disabled because our colors/textures are not premultiplied.
+            m.SetFloat("_Surface", 1); m.SetFloat("_Blend", 0);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
         }
 
         public static GameObject Part(PrimitiveType type, Transform parent, Vector3 pos, Vector3 scale, Material m, bool keepCollider = false)

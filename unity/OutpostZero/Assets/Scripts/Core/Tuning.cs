@@ -15,8 +15,10 @@ namespace OutpostZero
         // Bump whenever a saved field's *default* changes in a way that matters if an old save silently
         // keeps its stale value instead (see Tuning.Load) - squadSpacingMin/Max went from a barely-visible
         // 0.58-0.95 range to a much wider one, and an old build's saved 0.58/0.95 would otherwise flatten
-        // the new dynamic-spacing behaviour right back to the old narrow one.
-        public const int CurrentVersion = 2;
+        // the new dynamic-spacing behaviour right back to the old narrow one. Bumped again (2 -> 3) when
+        // the bigger 48-soldier squad cap tightened both defaults further (1.5/0.55 -> 1.2/0.46); an old
+        // save's stale 1.5/0.55 would otherwise keep the looser pre-change look at the new, bigger cap.
+        public const int CurrentVersion = 3;
         public int version = CurrentVersion;
 
         // Weapons (AutoShooter)
@@ -47,8 +49,8 @@ namespace OutpostZero
         // Formation.SpacingFor's loose/tight ends (meters between soldier centers), read directly each
         // frame rather than routed through Apply/LevelConfig - matches how AutoShooter reads Tuning.Current
         // live for per-frame values instead of a baked-in snapshot.
-        public float squadSpacingMax = 1.5f; // a lone soldier/Rook: generous, airy gaps
-        public float squadSpacingMin = 0.55f; // squad at/above the visible cap: tight but non-overlapping
+        public float squadSpacingMax = 1.2f; // a lone soldier/Rook: generous, airy gaps
+        public float squadSpacingMin = 0.46f; // squad at/above the visible cap: tight but non-overlapping
 
         // Boss
         public float bossHpMult = 1f;

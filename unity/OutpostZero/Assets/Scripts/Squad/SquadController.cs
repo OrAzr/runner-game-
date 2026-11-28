@@ -10,12 +10,20 @@ namespace OutpostZero
     {
         // Caps rendered soldier bodies for performance/readability at big squad sizes; Count (and the
         // count-badge label, which reads Count directly) still tracks the true squad size above this.
-        public const int MaxVisible = 30;
+        public const int MaxVisible = 48;
+        // Matches TouchesBody's Rook contact reach; also used as the squad's forward extent for the boss
+        // standoff math in Boss.cs (FrontZ below) so the two never drift apart.
+        public const float RookBodyRadius = 0.9f;
+        // Formation.Offset(0, ...) always places Rook at this fixed local z ahead of the squad root.
+        const float RookFrontOffset = 0.15f;
         public int Count { get; private set; }
         public float Distance => transform.position.z;
         public float Radius => Formation.Radius(Mathf.Min(Count, MaxVisible), spacing);
         public HeroRook Rook { get; private set; }
         public AutoShooter Shooter { get; private set; }
+        /// <summary>World z of the squad's frontmost point (Rook's body, including his contact reach) -
+        /// what Boss.cs measures the standoff gap against instead of walking onto the pack's footprint.</summary>
+        public float FrontZ => transform.position.z + RookFrontOffset + RookBodyRadius;
 
         readonly List<Soldier> soldiers = new List<Soldier>(); // index 0 unused (Rook)
         LevelConfig level; SteeringInput input;
@@ -72,6 +80,7 @@ namespace OutpostZero
                 // even with the margin PR #13 tuned against the (arms-in) bind pose.
                 float edgeMargin = 0.75f * RookAvatar.GameplayScale;
                 p.x = Mathf.Clamp(p.x + vx * dt, -level.roadHalfWidth + edgeMargin, level.roadHalfWidth - edgeMargin);
+                BlockOnBoss(gm, ref p, edgeMargin);
                 lean = Mathf.Lerp(lean, Mathf.Clamp(-vx * 3.2f, -18f, 18f), Mathf.Min(1f, dt * 9f));
                 transform.position = p;
                 float rawSpeed = dt > 0.0001f ? (p.z - prevZ) / dt : 0f;
@@ -90,6 +99,28 @@ namespace OutpostZero
             // cosmetic only, since fire direction (AutoShooter/Projectile) is always hardcoded world-forward
             // regardless of this transform's rotation, and there are no colliders on the visual body.
             if (Rook.Body) Rook.Body.localRotation = Quaternion.Euler((moving ? 4f : 2f) - Rook.HitFlinch * 22f, 20f, lean);
+        }
+
+        /// <summary>Keeps Rook's front point out of the boss's footprint circle - mainly matters while
+        /// steering left/right past him once he's parked at his standoff distance (see Boss.StandoffZ),
+        /// since the boss himself never walks the gap fully closed. Pushes along the circle normal only
+        /// (never forward into the boss, never past the road edge already clamped above), so a squad that
+        /// isn't actually overlapping the footprint is untouched.</summary>
+        void BlockOnBoss(GameManager gm, ref Vector3 p, float edgeMargin)
+        {
+            var boss = gm.Boss;
+            if (boss == null || !boss.Alive) return;
+            boss.Footprint(out Vector2 center, out float radius);
+            const float clearance = 0.2f;
+            float combined = radius + RookBodyRadius + clearance;
+            var front = new Vector2(p.x, p.z + RookFrontOffset);
+            var delta = front - center;
+            float dist = delta.magnitude;
+            if (dist >= combined) return;
+            Vector2 dir = dist > 0.0001f ? delta / dist : Vector2.down;
+            Vector2 resolved = center + dir * combined;
+            p.x = Mathf.Clamp(resolved.x, -level.roadHalfWidth + edgeMargin, level.roadHalfWidth - edgeMargin);
+            p.z = Mathf.Min(p.z, resolved.y - RookFrontOffset);
         }
 
         void SyncBodies(int vis, bool moving, float dt)
@@ -141,6 +172,7 @@ namespace OutpostZero
         {
             int before = Count;
             Count = Mathf.Clamp(op.Apply(Count), 0, level.squadCap);
+            if (Count > before) Haptics.Success(); else if (Count < before) Haptics.Warning();
             ResolveGate(op.Text, before, op.Good);
         }
 
@@ -170,8 +202,9 @@ namespace OutpostZero
             if (n <= 0) return;
             Count = Mathf.Max(0, Count - n);
             AudioManager.I?.Play(Sfx.SoldierLost, 0.75f, 1f, 0.06f);
-            GameManager.I.Shake(0.15f);
+            GameManager.I.Shake(reason == "zombie" ? 0.12f : 0.15f);
             Rook.PlayHitReaction();
+            if (n <= 2) Haptics.Medium(); else Haptics.Heavy();
             Debug.Log("[SQUAD] lose n=" + n + " reason=" + reason + " count=" + Count);
             if (Count <= 0) { Rook.PlayDeath(); GameManager.I.EndRun(false); }
         }
@@ -185,7 +218,7 @@ namespace OutpostZero
             if (Rook.Body != null && Rook.Body.gameObject.activeSelf)
             {
                 var bp = Rook.Body.position;
-                if (Vector2.Distance(p2, new Vector2(bp.x, bp.z)) < 0.9f + extraReach) return true;
+                if (Vector2.Distance(p2, new Vector2(bp.x, bp.z)) < RookBodyRadius + extraReach) return true;
             }
             for (int i = 1; i < soldiers.Count; i++)
             {

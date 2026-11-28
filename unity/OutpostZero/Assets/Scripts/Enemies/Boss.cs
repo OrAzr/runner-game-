@@ -41,10 +41,25 @@ namespace OutpostZero
         const float SlamCadence = SlamClipLength / SlamSpeedMultiplier; // 2.5s
         const float ImpactDelay = 1.5f;
 
+        // How close the boss stops in front of the squad instead of walking onto its footprint - his
+        // 6.84m height means his slam reach covers about this far. The slam's in-range/impact-damage tests
+        // use this same standoff gap (plus a lateral check) rather than TouchesBody against his own
+        // footprint, so damage can still land from the standoff distance.
+        const float StandoffZ = 5.0f;
+
         bool hasScreamed;
         float screamTimer;
         float slamCadenceTimer;
         float slamImpactTimer = -1f; // -1 when no slam impact is pending
+
+        // Hand bones for the slam wind-up telegraph glow (ImpactFx) - found once at Init, null for the
+        // primitive fallback body.
+        Transform leftHandBone, rightHandBone;
+
+        // "Boss hit by our bullet" feedback (Light), rate-limited the same way Haptics.ShotHit is so a
+        // big squad's volume of fire doesn't read as one continuous buzz.
+        const float BossHitHapticInterval = 1f / 18f;
+        float nextBossHitHapticAt;
 
         // Purely visual hit feedback: offsets the rigged model's own child transform, never the Boss root,
         // so a crowd of bullets can't push the boss's actual gameplay position (and thus his approach speed)
@@ -55,6 +70,11 @@ namespace OutpostZero
         const float RecoilMax = 0.3f;
         const float RecoilSmoothTime = 0.15f;
 
+        // Camera shake on crossing a 10%-of-max-HP bucket (item 5) - hpTenth starts at 10 (full health) and
+        // only ever counts down, so this fires once per threshold crossed rather than once per hit.
+        int hpTenth = 10;
+        const float HpThresholdShake = 0.15f;
+
         protected override string ResourcePath => "Models/Boss/boss";
         protected override bool IsBossModel => true;
 
@@ -63,7 +83,7 @@ namespace OutpostZero
             Build(3.2f);
             // Floor the approach speed so a zero/near-zero level entry can never read as "the boss just
             // stands there" - it should always close the gap at a visibly threatening pace.
-            maxHp = hp = hpValue; speed = Mathf.Max(2.2f, walkSpeed); hitRadius = HitRadius;
+            maxHp = hp = hpValue; speed = Mathf.Max(2.2f, walkSpeed); hitRadius = HitRadius; hpTenth = 10;
             if (anim == null)
             {
                 skin[0].material.color = new Color(0.29f, 0.18f, 0.16f);
@@ -76,9 +96,37 @@ namespace OutpostZero
             // No scream here - it used to fire at spawn and lock the animator for ~2.8s before the first
             // Walking frame ever played; the scream now fires on first melee contact instead (see Update).
             modelRoot = transform.Find("BossBody"); // name set by EnemyAvatar.Build; null for the primitive fallback
+            if (modelRoot != null)
+            {
+                leftHandBone = RookAvatar.FindDeep(modelRoot, "mixamorig:LeftHand");
+                rightHandBone = RookAvatar.FindDeep(modelRoot, "mixamorig:RightHand");
+            }
             GameManager.I.Register(this);
             fightStart = Time.time;
             Debug.Log("[BOSS] fight start hp=" + hpValue);
+        }
+
+        /// <summary>The boss's footprint as a flat circle - used by SquadController to keep the squad from
+        /// steering through his body while he's parked at his standoff distance.</summary>
+        public void Footprint(out Vector2 center, out float radius)
+        {
+            var p = transform.position;
+            center = new Vector2(p.x, p.z);
+            radius = hitRadius;
+        }
+
+        /// <summary>Ground point for the slam's impact VFX: a hand bone projected to the ground, falling
+        /// back to a point in front of the boss if the rigged body (and its bones) never loaded.</summary>
+        Vector3 ImpactPoint(Vector3 bossPos)
+        {
+            Transform hand = rightHandBone != null ? rightHandBone : leftHandBone;
+            if (hand != null)
+            {
+                var hp = hand.position;
+                hp.y = 0f;
+                return hp;
+            }
+            return bossPos + transform.forward * 2.5f;
         }
 
         protected override void Update()
@@ -102,16 +150,19 @@ namespace OutpostZero
             // drift out of alignment while the player keeps steering during the fight.
             p.x = Mathf.Lerp(p.x, sp.x, 0.3f * dt);
 
-            bool inRange = squad.TouchesBody(p, hitRadius);
+            bool inRange = (p.z - squad.FrontZ) <= StandoffZ;
             if (!inRange)
             {
                 p.z -= speed * dt;
+                // Never let a big dt (slow frame) overshoot past the standoff and onto the squad's footprint.
+                p.z = Mathf.Max(p.z, squad.FrontZ + StandoffZ);
                 float mult = Mathf.Clamp(speed / WalkClipSpeed, MinWalkMultiplier, MaxWalkMultiplier);
                 anim?.Play("Walking", true, 0f, mult);
                 // Re-closing the gap resets the cadence/impact so catching back up doesn't immediately pay
                 // off a slam that was already interrupted mid-windup.
                 slamCadenceTimer = 0f;
                 slamImpactTimer = -1f;
+                ImpactFx.TelegraphCancel();
             }
             else if (!hasScreamed)
             {
@@ -135,11 +186,22 @@ namespace OutpostZero
                     if (slamImpactTimer <= 0f)
                     {
                         slamImpactTimer = -1f;
-                        if (squad.TouchesBody(p, hitRadius))
+                        bool hits = (p.z - squad.FrontZ) <= StandoffZ && Mathf.Abs(sp.x - p.x) <= hitRadius + squad.Radius;
+                        Vector3 impactPoint = ImpactPoint(p);
+                        ImpactFx.Shockwave(impactPoint);
+                        ImpactFx.Dust(impactPoint);
+                        ImpactFx.Debris(impactPoint);
+                        ImpactFx.CrackDecal(impactPoint);
+                        gm.Shake(0.6f);
+                        gm.HitStop(0.05f);
+                        Haptics.Heavy();
+                        GameUI.I?.DamageFlash(0.35f);
+                        if (hits)
                         {
-                            squad.Lose(Mathf.Max(1, Mathf.CeilToInt(squad.Count * 0.04f)), "boss");
+                            int n = Mathf.Max(1, Mathf.CeilToInt(squad.Count * 0.04f));
+                            squad.Lose(n, "boss");
+                            Effects.Number(sp + Vector3.up * 2.4f, "-" + n, new Color(1f, 0.35f, 0.3f));
                             Effects.Burst(sp + Vector3.up * 1.3f, 14, new Color(1f, 0.42f, 0.33f), 5f);
-                            gm.Shake(0.25f);
                         }
                     }
                 }
@@ -149,6 +211,7 @@ namespace OutpostZero
                     slamCadenceTimer = SlamCadence;
                     slamImpactTimer = ImpactDelay;
                     anim?.TriggerOnce("Charged_Ground_Slam", SlamSpeedMultiplier);
+                    ImpactFx.TelegraphStart(leftHandBone, rightHandBone, ImpactDelay);
                 }
             }
             transform.position = p;
@@ -162,17 +225,32 @@ namespace OutpostZero
             recoil = Mathf.Min(RecoilMax, recoil + RecoilPerHit);
             var p = transform.position;
             Effects.Number(p + Vector3.up * 3.1f, Mathf.Max(1, Mathf.RoundToInt(amount)).ToString(), new Color(1f, 0.89f, 0.48f));
+            if (Time.unscaledTime >= nextBossHitHapticAt)
+            {
+                nextBossHitHapticAt = Time.unscaledTime + BossHitHapticInterval;
+                Haptics.Light();
+            }
         }
 
         public override void TakeDamage(float amount, bool fromBullet = false)
         {
             base.TakeDamage(amount, fromBullet);
             if (fromBullet && amount >= 0.9f) GameManager.I?.HitStop(0.04f);
+            int bucket = Mathf.FloorToInt(Mathf.Clamp01(hp / maxHp) * 10f);
+            if (bucket < hpTenth)
+            {
+                hpTenth = bucket;
+                GameManager.I?.Shake(HpThresholdShake);
+                Haptics.Heavy();
+            }
         }
 
         protected override void Die()
         {
             Debug.Log("[BOSS] down in " + (Time.time - fightStart).ToString("F2") + "s hpWas=" + maxHp);
+            ImpactFx.TelegraphCancel();
+            Haptics.Success();
+            Haptics.Heavy();
             AudioManager.I?.Play(Sfx.BossRoar, 0.8f, 1.3f);
             Effects.Burst(transform.position + Vector3.up * 2, 60, new Color(0.62f, 0.82f, 0.29f), 8f);
             Effects.Burst(transform.position + Vector3.up * 2, 30, new Color(1f, 0.38f, 0.19f), 6f);

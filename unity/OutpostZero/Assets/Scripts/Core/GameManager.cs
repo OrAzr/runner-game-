@@ -33,6 +33,7 @@ namespace OutpostZero
             I = this;
             Application.targetFrameRate = 60;
             Screen.orientation = ScreenOrientation.Portrait;
+            Haptics.Init();
         }
 
         void Start()
@@ -117,6 +118,7 @@ namespace OutpostZero
             AudioManager.I?.StopMusic();
             AudioManager.I?.StopFlame();
             AudioManager.I?.Play(win ? Sfx.Victory : Sfx.Defeat);
+            if (win) Haptics.Success(); else Haptics.Error();
             GameUI.I?.ShowEnd(win, Squad.Count, Kills, Squad.Distance);
         }
 
