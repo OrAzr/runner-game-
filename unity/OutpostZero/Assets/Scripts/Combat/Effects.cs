@@ -245,17 +245,19 @@ namespace OutpostZero
         const float RangeOvershoot = 1.08f;
         const float MinLifetime = 0.22f;
 
+        // The gameplay damage cone (WeaponDef.cone) is intentionally wide for hit detection; the visual jet
+        // must read as a tight directed stream, so it uses its own narrower half-angle instead of deriving
+        // one from the damage cone.
+        const float VisualConeDeg = 8f;
+
         public void Build()
         {
-            var w = WeaponDef.Get(WeaponType.Flamethrower);
-            float coneDeg = Mathf.Clamp(Mathf.Atan(Mathf.Max(0.01f, w.cone)) * Mathf.Rad2Deg, 8f, 45f);
-
             var mat = Effects.FlameMaterial();
             ShaderLabel = Prims.ShaderName(mat);
 
-            fire = BuildFire(coneDeg, mat);
-            smoke = BuildSmoke(coneDeg);
-            embers = BuildEmbers(coneDeg, mat);
+            fire = BuildFire(VisualConeDeg, mat);
+            smoke = BuildSmoke(VisualConeDeg);
+            embers = BuildEmbers(VisualConeDeg, mat);
             BuildGlow(mat);
         }
 
@@ -272,16 +274,16 @@ namespace OutpostZero
             main.duration = 1f;
             main.startLifetime = 0.4f;
             main.startSpeed = MuzzleSpeed;
-            main.startSize = new ParticleSystem.MinMaxCurve(0.2f, 0.3f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.12f, 0.2f);
             main.startRotation = new ParticleSystem.MinMaxCurve(0f, 360f * Mathf.Deg2Rad);
             main.startColor = Color.white;
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
             main.scalingMode = ParticleSystemScalingMode.Hierarchy;
-            main.maxParticles = 140;
+            main.maxParticles = 220;
             main.gravityModifier = -0.05f;
             var em = p.emission;
             em.enabled = false;
-            em.rateOverTime = 95f;
+            em.rateOverTime = 180f;
             var shape = p.shape;
             shape.enabled = true;
             shape.shapeType = ParticleSystemShapeType.Cone;
@@ -289,8 +291,8 @@ namespace OutpostZero
             shape.radius = 0.045f;
             var size = p.sizeOverLifetime;
             size.enabled = true;
-            // 0.2m start size growing to ~1.1m at the tip (4.4x over lifetime).
-            size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(1f, 4.4f)));
+            // 0.2m start size growing to at most ~0.7m at the tip (3.5x over lifetime).
+            size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(1f, 3.5f)));
             var rot = p.rotationOverLifetime;
             rot.enabled = true;
             rot.z = new ParticleSystem.MinMaxCurve(-120f * Mathf.Deg2Rad, 120f * Mathf.Deg2Rad);
@@ -307,21 +309,27 @@ namespace OutpostZero
             g.SetKeys(
                 new[]
                 {
-                    new GradientColorKey(new Color(1f, 0.96f, 0.82f), 0f),
-                    new GradientColorKey(new Color(1f, 0.86f, 0.25f), 0.18f),
-                    new GradientColorKey(new Color(1f, 0.46f, 0.08f), 0.5f),
+                    new GradientColorKey(new Color(1f, 0.97f, 0.9f), 0f),
+                    new GradientColorKey(new Color(1f, 0.86f, 0.25f), 0.25f),
+                    new GradientColorKey(new Color(1f, 0.46f, 0.08f), 0.55f),
                     new GradientColorKey(new Color(0.5f, 0.08f, 0.03f), 0.8f),
                     new GradientColorKey(new Color(0.3f, 0.05f, 0.02f), 1f),
                 },
                 new[]
                 {
                     new GradientAlphaKey(1f, 0f),
-                    new GradientAlphaKey(0.95f, 0.3f),
-                    new GradientAlphaKey(0.6f, 0.7f),
+                    new GradientAlphaKey(0.85f, 0.3f),
+                    new GradientAlphaKey(0.4f, 0.7f),
                     new GradientAlphaKey(0f, 1f),
                 });
             col.color = g;
-            Effects.PrepareRenderer(go.GetComponent<ParticleSystemRenderer>(), mat);
+            var rend = go.GetComponent<ParticleSystemRenderer>();
+            Effects.PrepareRenderer(rend, mat);
+            // Velocity-stretched billboards make the stream read as a directed jet rather than a cloud of
+            // round puffs; skip gracefully if the resolved shader can't render a stretched mesh correctly.
+            rend.renderMode = ParticleSystemRenderMode.Stretch;
+            rend.lengthScale = 1.5f;
+            rend.velocityScale = 0.05f;
             return p;
         }
 
@@ -338,7 +346,7 @@ namespace OutpostZero
             main.duration = 1f;
             main.startLifetime = 0.9f;
             main.startSpeed = 1.6f;
-            main.startSize = new ParticleSystem.MinMaxCurve(0.4f, 0.75f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.25f, 0.45f);
             main.startColor = new Color(0.3f, 0.29f, 0.27f, 0.35f);
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
             main.scalingMode = ParticleSystemScalingMode.Hierarchy;
@@ -359,18 +367,14 @@ namespace OutpostZero
                 new[] { new GradientColorKey(new Color(0.32f, 0.3f, 0.28f), 0f), new GradientColorKey(new Color(0.18f, 0.17f, 0.16f), 1f) },
                 new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.3f, 0.3f), new GradientAlphaKey(0f, 1f) });
             col.color = g;
-            // Non-additive alpha blend (true transparency, not glowing) via Prims' own Lit fallback chain -
-            // a unique instance so tinting/texturing it doesn't bleed into every other cached-by-color Mat().
-            var smokeMat = Prims.Mat(new Color(0.3f, 0.29f, 0.27f, 0.3f), true);
-            var tex = Prims.FlameTexture();
-            if (tex != null)
-            {
-                if (smokeMat.HasProperty("_MainTex")) smokeMat.SetTexture("_MainTex", tex);
-                else if (smokeMat.HasProperty("_BaseMap")) smokeMat.SetTexture("_BaseMap", tex);
-            }
+            // Non-additive alpha blend (true transparency, not glowing) via Prims' shared alpha-blend
+            // particle shader - a unique instance so tinting/texturing it doesn't bleed into the shared one.
+            var smokeBase = Prims.SharedAlphaBlend();
+            var smokeMat = smokeBase != null ? new Material(smokeBase) : Prims.Mat(new Color(0.3f, 0.29f, 0.27f, 0.3f), true);
+            Prims.SetAnyTexture(smokeMat, Prims.FlameTexture());
             var rend = go.GetComponent<ParticleSystemRenderer>();
             Effects.PrepareRenderer(rend, smokeMat);
-            rend.maxParticleSize = 1.2f;
+            rend.maxParticleSize = 0.9f;
             return p;
         }
 

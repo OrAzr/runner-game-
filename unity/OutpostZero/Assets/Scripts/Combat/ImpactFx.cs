@@ -181,13 +181,9 @@ namespace OutpostZero
                 new[] { new GradientColorKey(new Color(0.5f, 0.42f, 0.33f), 0f), new GradientColorKey(new Color(0.3f, 0.26f, 0.22f), 1f) },
                 new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.4f, 0.25f), new GradientAlphaKey(0f, 1f) });
             col.color = g;
-            var mat = Prims.Mat(new Color(0.46f, 0.38f, 0.3f, 0.3f), true);
-            var tex = Prims.FlameTexture();
-            if (tex != null)
-            {
-                if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
-                else if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
-            }
+            var baseMat = Prims.SharedAlphaBlend();
+            var mat = baseMat != null ? new Material(baseMat) : Prims.Mat(new Color(0.46f, 0.38f, 0.3f, 0.3f), true);
+            Prims.SetAnyTexture(mat, Prims.FlameTexture());
             var rend = go.GetComponent<ParticleSystemRenderer>();
             Effects.PrepareRenderer(rend, mat);
             rend.maxParticleSize = 1.5f;
@@ -214,11 +210,15 @@ namespace OutpostZero
         static void EnsureDebris()
         {
             if (debrisT != null) return;
-            debrisMat = Prims.Mat(new Color(0.17f, 0.14f, 0.11f), true);
+            var baseMat = Prims.SharedAlphaBlend();
+            debrisMat = baseMat != null ? new Material(baseMat) : Prims.Mat(new Color(0.17f, 0.14f, 0.11f), true);
+            Prims.SetAnyTexture(debrisMat, Prims.SoftCircle());
+            debrisMat.SetColor("_TintColor", new Color(0.17f, 0.14f, 0.11f, 1f));
+            debrisMat.SetColor("_Color", new Color(0.17f, 0.14f, 0.11f, 1f));
             debrisT = new Transform[DebrisCount]; debrisV = new Vector3[DebrisCount]; debrisLife = new float[DebrisCount];
             for (int i = 0; i < DebrisCount; i++)
             {
-                var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
                 Object.Destroy(go.GetComponent<Collider>());
                 var r = go.GetComponent<Renderer>();
                 r.sharedMaterial = debrisMat;
@@ -269,13 +269,11 @@ namespace OutpostZero
         static void EnsureCrack()
         {
             if (crackT != null) return;
-            crackMat = Prims.Mat(new Color(0.05f, 0.04f, 0.03f, 0.85f), true);
-            var tex = Prims.CrackTexture();
-            if (tex != null)
-            {
-                if (crackMat.HasProperty("_MainTex")) crackMat.SetTexture("_MainTex", tex);
-                else if (crackMat.HasProperty("_BaseMap")) crackMat.SetTexture("_BaseMap", tex);
-            }
+            var baseMat = Prims.SharedAlphaBlend();
+            crackMat = baseMat != null ? new Material(baseMat) : Prims.Mat(new Color(0.05f, 0.04f, 0.03f, 0.85f), true);
+            Prims.SetAnyTexture(crackMat, Prims.CrackTexture());
+            crackMat.SetColor("_TintColor", new Color(1f, 1f, 1f, 0.85f));
+            crackMat.SetColor("_Color", new Color(1f, 1f, 1f, 0.85f));
             crackT = new Transform[CrackCount]; crackR = new Renderer[CrackCount]; crackLife = new float[CrackCount];
             for (int i = 0; i < CrackCount; i++)
             {
@@ -310,7 +308,7 @@ namespace OutpostZero
                 float a = Mathf.Clamp01(crackLife[i] / CrackDuration) * 0.85f;
                 block.Clear();
                 var c = new Color(0.05f, 0.04f, 0.03f, a);
-                block.SetColor("_Color", c); block.SetColor("_BaseColor", c);
+                block.SetColor("_Color", c); block.SetColor("_BaseColor", c); block.SetColor("_TintColor", c);
                 crackR[i].SetPropertyBlock(block);
                 if (crackLife[i] <= 0f) crackT[i].gameObject.SetActive(false);
             }
