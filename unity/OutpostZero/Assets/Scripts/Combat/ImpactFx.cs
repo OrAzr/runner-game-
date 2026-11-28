@@ -21,6 +21,7 @@ namespace OutpostZero
         {
             TickTelegraph(dt);
             TickRings(dt);
+            TickFlash(dt);
             TickDebris(dt);
             TickCracks(dt);
         }
@@ -80,9 +81,10 @@ namespace OutpostZero
             telegraphT -= dt;
             if (telegraphT <= 0f) { TelegraphCancel(); return; }
             float grow = 1f - Mathf.Clamp01(telegraphT / telegraphDuration); // 0 at start, 1 at impact
-            float pulse = 0.75f + 0.25f * Mathf.Sin(Time.time * 14f);
-            float size = Mathf.Lerp(0.18f, 0.55f, grow) * pulse;
-            var c = new Color(1f, 0.35f, 0.1f, Mathf.Lerp(0.25f, 0.85f, grow));
+            float pulseFreq = Mathf.Lerp(10f, 26f, grow); // pulses faster as impact nears
+            float pulse = 0.75f + 0.25f * Mathf.Sin(Time.time * pulseFreq);
+            float size = Mathf.Lerp(0.27f, 0.825f, grow) * pulse; // 1.5x the original wind-up size
+            var c = new Color(1.4f, 0.6f, 0.2f, Mathf.Lerp(0.35f, 1f, grow));
             block.Clear();
             block.SetColor("_Color", c); block.SetColor("_TintColor", c); block.SetColor("_BaseColor", c);
             if (telegraphLeftHand != null && leftGlow.gameObject.activeSelf)
@@ -99,10 +101,13 @@ namespace OutpostZero
             }
         }
 
-        // ---------------- shockwave ring ----------------
-        const int RingCount = 3;
-        const float RingDuration = 0.45f, RingStart = 0.5f, RingEnd = 9f;
-        static Transform[] ringT; static Renderer[] ringR; static float[] ringLife; static int ringCursor;
+        // ---------------- shockwave ring (outer + a fainter, delayed inner ring) ----------------
+        const int RingCount = 4;
+        const float RingDuration = 0.7f, RingStart = 2.6f, RingEnd = 28f; // ~1m -> ~11m visible radius
+        const float InnerRingDelay = 0.1f, InnerRingScale = 0.55f, InnerRingAlphaMul = 0.55f;
+        static Transform[] ringT; static Renderer[] ringR;
+        static Vector3[] ringPoint; static bool[] ringFaint, ringQueued; static float[] ringAge, ringDelay;
+        static int ringCursor;
         static Material ringMat;
 
         static void EnsureRing()
@@ -112,7 +117,9 @@ namespace OutpostZero
             ringMat = baseMat != null ? new Material(baseMat) : Prims.Unlit(new Color(1f, 0.5f, 0.15f));
             var tex = Prims.RingTexture();
             if (tex != null) ringMat.SetTexture("_MainTex", tex);
-            ringT = new Transform[RingCount]; ringR = new Renderer[RingCount]; ringLife = new float[RingCount];
+            ringT = new Transform[RingCount]; ringR = new Renderer[RingCount];
+            ringPoint = new Vector3[RingCount]; ringFaint = new bool[RingCount]; ringQueued = new bool[RingCount];
+            ringAge = new float[RingCount]; ringDelay = new float[RingCount];
             for (int i = 0; i < RingCount; i++)
             {
                 var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
@@ -126,14 +133,19 @@ namespace OutpostZero
             }
         }
 
+        static void SpawnRing(Vector3 point, bool faint, float delay)
+        {
+            int i = ringCursor; ringCursor = (ringCursor + 1) % RingCount;
+            ringPoint[i] = point; ringFaint[i] = faint; ringDelay[i] = delay; ringAge[i] = 0f; ringQueued[i] = true;
+            ringT[i].gameObject.SetActive(delay <= 0f);
+        }
+
         public static void Shockwave(Vector3 point)
         {
             EnsureTicker(); EnsureRing();
-            int i = ringCursor; ringCursor = (ringCursor + 1) % RingCount;
-            ringT[i].position = point + Vector3.up * 0.03f;
-            ringT[i].localScale = Vector3.one * RingStart;
-            ringT[i].gameObject.SetActive(true);
-            ringLife[i] = RingDuration;
+            SpawnRing(point, false, 0f);
+            SpawnRing(point, true, InnerRingDelay);
+            Flash(point);
         }
 
         static void TickRings(float dt)
@@ -141,16 +153,61 @@ namespace OutpostZero
             if (ringT == null) return;
             for (int i = 0; i < RingCount; i++)
             {
-                if (ringLife[i] <= 0f) continue;
-                ringLife[i] -= dt;
-                float u = 1f - Mathf.Clamp01(ringLife[i] / RingDuration);
-                ringT[i].localScale = Vector3.one * Mathf.Lerp(RingStart, RingEnd, u);
-                var c = new Color(1f, 0.55f, 0.2f, (1f - u) * 0.8f);
+                if (!ringQueued[i]) continue;
+                ringAge[i] += dt;
+                if (ringAge[i] < ringDelay[i]) continue;
+                if (!ringT[i].gameObject.activeSelf) ringT[i].gameObject.SetActive(true);
+                float t = ringAge[i] - ringDelay[i];
+                if (t >= RingDuration) { ringT[i].gameObject.SetActive(false); ringQueued[i] = false; continue; }
+                float u = Mathf.Clamp01(t / RingDuration);
+                float eased = 1f - (1f - u) * (1f - u); // ease-out: fast expansion, slowing near the end
+                float endScale = ringFaint[i] ? Mathf.Lerp(RingStart, RingEnd, InnerRingScale) : RingEnd;
+                ringT[i].position = ringPoint[i] + Vector3.up * 0.03f;
+                ringT[i].localScale = Vector3.one * Mathf.Lerp(RingStart, endScale, eased);
+                float alphaMul = ringFaint[i] ? InnerRingAlphaMul : 1f;
+                var c = new Color(1f, 0.8f, 0.5f, (1f - u) * alphaMul);
                 block.Clear();
                 block.SetColor("_Color", c); block.SetColor("_TintColor", c); block.SetColor("_BaseColor", c);
                 ringR[i].SetPropertyBlock(block);
-                if (ringLife[i] <= 0f) ringT[i].gameObject.SetActive(false);
             }
+        }
+
+        // ---------------- brief bright flash disc at the impact point ----------------
+        const float FlashDuration = 0.12f, FlashSize = 3f;
+        static Transform flashT; static Renderer flashR; static float flashLife;
+
+        static void EnsureFlash()
+        {
+            if (flashT != null) return;
+            var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            Object.Destroy(go.GetComponent<Collider>());
+            go.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            var r = go.GetComponent<Renderer>();
+            r.sharedMaterial = Prims.SharedAdditive();
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            go.SetActive(false);
+            flashT = go.transform; flashR = r;
+        }
+
+        static void Flash(Vector3 point)
+        {
+            EnsureFlash();
+            flashT.position = point + Vector3.up * 0.04f;
+            flashT.localScale = Vector3.one * FlashSize;
+            flashT.gameObject.SetActive(true);
+            flashLife = FlashDuration;
+        }
+
+        static void TickFlash(float dt)
+        {
+            if (flashT == null || flashLife <= 0f) return;
+            flashLife -= dt;
+            if (flashLife <= 0f) { flashT.gameObject.SetActive(false); return; }
+            float a = Mathf.Clamp01(flashLife / FlashDuration);
+            block.Clear();
+            var c = new Color(1.6f, 1.3f, 0.9f, a);
+            block.SetColor("_Color", c); block.SetColor("_TintColor", c); block.SetColor("_BaseColor", c);
+            flashR.SetPropertyBlock(block);
         }
 
         // ---------------- dust burst (soft grey-brown, non-additive) ----------------
@@ -165,12 +222,12 @@ namespace OutpostZero
             var main = dustPs.main;
             main.playOnAwake = false;
             main.loop = false;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.5f, 0.9f);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.85f, 0.9f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(1.5f, 3.2f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.5f, 1.1f);
-            main.startColor = new Color(0.46f, 0.38f, 0.3f, 0.35f);
-            main.gravityModifier = -0.1f;
-            main.maxParticles = 48;
+            main.startSize = new ParticleSystem.MinMaxCurve(1.2f, 2.6f);
+            main.startColor = new Color(0.7f, 0.62f, 0.5f, 0.75f);
+            main.gravityModifier = -0.05f;
+            main.maxParticles = 56;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             var em = dustPs.emission; em.rateOverTime = 0;
             var shape = dustPs.shape; shape.enabled = true; shape.shapeType = ParticleSystemShapeType.Hemisphere; shape.radius = 0.6f;
@@ -178,11 +235,11 @@ namespace OutpostZero
             col.enabled = true;
             var g = new Gradient();
             g.SetKeys(
-                new[] { new GradientColorKey(new Color(0.5f, 0.42f, 0.33f), 0f), new GradientColorKey(new Color(0.3f, 0.26f, 0.22f), 1f) },
-                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.4f, 0.25f), new GradientAlphaKey(0f, 1f) });
+                new[] { new GradientColorKey(new Color(0.7f, 0.62f, 0.5f), 0f), new GradientColorKey(new Color(0.7f, 0.62f, 0.5f), 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.15f), new GradientAlphaKey(0f, 1f) });
             col.color = g;
             var baseMat = Prims.SharedAlphaBlend();
-            var mat = baseMat != null ? new Material(baseMat) : Prims.Mat(new Color(0.46f, 0.38f, 0.3f, 0.3f), true);
+            var mat = baseMat != null ? new Material(baseMat) : Prims.Mat(new Color(0.7f, 0.62f, 0.5f, 0.75f), true);
             Prims.SetAnyTexture(mat, Prims.FlameTexture());
             var rend = go.GetComponent<ParticleSystemRenderer>();
             Effects.PrepareRenderer(rend, mat);
@@ -194,16 +251,16 @@ namespace OutpostZero
             EnsureTicker(); EnsureDust();
             if (!dustPs.isPlaying) dustPs.Play(true);
             var ep = new ParticleSystem.EmitParams { position = point + Vector3.up * 0.15f, applyShapeToPosition = true };
-            for (int i = 0; i < 24; i++)
+            for (int i = 0; i < 40; i++)
             {
                 float speed = Random.Range(1.5f, 3.2f);
-                ep.velocity = new Vector3(Random.Range(-1f, 1f), Random.Range(0.3f, 1f), Random.Range(-1f, 1f)) * speed;
+                ep.velocity = new Vector3(Random.Range(-1f, 1f), Random.Range(0.15f, 0.45f), Random.Range(-1f, 1f)) * speed;
                 dustPs.Emit(ep, 1);
             }
         }
 
         // ---------------- rock debris (small dark chunks, gravity, short life) ----------------
-        const int DebrisCount = 14;
+        const int DebrisCount = 24;
         static Transform[] debrisT; static Vector3[] debrisV; static float[] debrisLife; static int debrisCursor;
         static Material debrisMat;
 
@@ -236,12 +293,12 @@ namespace OutpostZero
                 int i = debrisCursor; debrisCursor = (debrisCursor + 1) % DebrisCount;
                 var t = debrisT[i];
                 t.position = point + Vector3.up * 0.1f;
-                float sc = Random.Range(0.08f, 0.18f);
+                float sc = Random.Range(0.25f, 0.5f);
                 t.localScale = new Vector3(sc, sc * 0.7f, sc);
                 t.rotation = Random.rotation;
                 float a = Random.Range(0f, Mathf.PI * 2f), s = Random.Range(2f, 5f);
-                debrisV[i] = new Vector3(Mathf.Cos(a) * s, Random.Range(3f, 5.5f), Mathf.Sin(a) * s);
-                debrisLife[i] = Random.Range(0.35f, 0.6f);
+                debrisV[i] = new Vector3(Mathf.Cos(a) * s, Random.Range(3f, 7f), Mathf.Sin(a) * s);
+                debrisLife[i] = Random.Range(0.7f, 0.8f);
                 t.gameObject.SetActive(true);
             }
         }
@@ -260,9 +317,9 @@ namespace OutpostZero
             }
         }
 
-        // ---------------- crack decal (flat, fades over ~1.6s) ----------------
+        // ---------------- crack decal (flat, holds then fades over ~2.2s) ----------------
         const int CrackCount = 3;
-        const float CrackDuration = 1.6f;
+        const float CrackDuration = 2.2f, CrackFadeFrac = 0.3f, CrackAlpha = 0.9f;
         static Transform[] crackT; static Renderer[] crackR; static float[] crackLife; static int crackCursor;
         static Material crackMat;
 
@@ -270,17 +327,17 @@ namespace OutpostZero
         {
             if (crackT != null) return;
             var baseMat = Prims.SharedAlphaBlend();
-            crackMat = baseMat != null ? new Material(baseMat) : Prims.Mat(new Color(0.05f, 0.04f, 0.03f, 0.85f), true);
+            crackMat = baseMat != null ? new Material(baseMat) : Prims.Mat(new Color(0.02f, 0.015f, 0.01f, CrackAlpha), true);
             Prims.SetAnyTexture(crackMat, Prims.CrackTexture());
-            crackMat.SetColor("_TintColor", new Color(1f, 1f, 1f, 0.85f));
-            crackMat.SetColor("_Color", new Color(1f, 1f, 1f, 0.85f));
+            crackMat.SetColor("_TintColor", new Color(1f, 1f, 1f, CrackAlpha));
+            crackMat.SetColor("_Color", new Color(1f, 1f, 1f, CrackAlpha));
             crackT = new Transform[CrackCount]; crackR = new Renderer[CrackCount]; crackLife = new float[CrackCount];
             for (int i = 0; i < CrackCount; i++)
             {
                 var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
                 Object.Destroy(go.GetComponent<Collider>());
                 go.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
-                go.transform.localScale = Vector3.one * 3.4f;
+                go.transform.localScale = Vector3.one * 5f;
                 var r = go.GetComponent<Renderer>();
                 r.sharedMaterial = crackMat;
                 r.shadowCastingMode = ShadowCastingMode.Off;
@@ -293,7 +350,7 @@ namespace OutpostZero
         {
             EnsureTicker(); EnsureCrack();
             int i = crackCursor; crackCursor = (crackCursor + 1) % CrackCount;
-            crackT[i].position = point + Vector3.up * 0.02f;
+            crackT[i].position = point + Vector3.up * 0.03f;
             crackT[i].gameObject.SetActive(true);
             crackLife[i] = CrackDuration;
         }
@@ -305,9 +362,10 @@ namespace OutpostZero
             {
                 if (crackLife[i] <= 0f) continue;
                 crackLife[i] -= dt;
-                float a = Mathf.Clamp01(crackLife[i] / CrackDuration) * 0.85f;
+                float t = Mathf.Clamp01(crackLife[i] / CrackDuration); // 1 at start, 0 at end
+                float a = (t > CrackFadeFrac ? 1f : t / CrackFadeFrac) * CrackAlpha;
                 block.Clear();
-                var c = new Color(0.05f, 0.04f, 0.03f, a);
+                var c = new Color(0.02f, 0.015f, 0.01f, a);
                 block.SetColor("_Color", c); block.SetColor("_BaseColor", c); block.SetColor("_TintColor", c);
                 crackR[i].SetPropertyBlock(block);
                 if (crackLife[i] <= 0f) crackT[i].gameObject.SetActive(false);

@@ -208,7 +208,7 @@ namespace OutpostZero
                 {
                     float dx = (x - h) / h, dy = (y - h) / h;
                     float r = Mathf.Sqrt(dx * dx + dy * dy);
-                    float band = 1f - Mathf.Abs(r - 0.78f) / 0.22f;
+                    float band = 1f - Mathf.Abs(r - 0.78f) / 0.38f;
                     float a = Mathf.Clamp01(band);
                     a *= a;
                     // RGB premultiplied by alpha: additive shaders that use a straight "Blend One One"
@@ -251,9 +251,9 @@ namespace OutpostZero
                         float d = Mathf.Abs(Mathf.DeltaAngle(angDeg, angles[i] + wobble)) / 180f;
                         if (d < best) best = d;
                     }
-                    float line = Mathf.Clamp01(1f - best * 22f);
+                    float line = Mathf.Clamp01(1f - best * 10f);
                     float a = line * Mathf.Clamp01(r * 3f) * Mathf.Clamp01(1f - r);
-                    px[y * n + x] = new Color(0.05f, 0.04f, 0.03f, a);
+                    px[y * n + x] = new Color(0.02f, 0.015f, 0.01f, a);
                 }
             }
             crackTex.SetPixels(px);
