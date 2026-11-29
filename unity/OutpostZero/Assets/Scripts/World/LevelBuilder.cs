@@ -41,6 +41,9 @@ namespace OutpostZero
 
             var crates = new GameObject("Crates").transform; crates.SetParent(root, false);
             foreach (var c in cfg.crates) WeaponCrate.Create(crates, c, cfg.pickupDuration);
+
+            var barrels = new GameObject("Barrels").transform; barrels.SetParent(root, false);
+            foreach (var b in cfg.barrels) RewardBarrel.Create(barrels, b);
         }
     }
 }

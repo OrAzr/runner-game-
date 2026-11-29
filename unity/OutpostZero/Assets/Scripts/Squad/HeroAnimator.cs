@@ -125,8 +125,14 @@ namespace OutpostZero
         }
 
         /// <summary>Per-instance playback rate for the active clip (1 = authored speed). Soldier crowds
-        /// randomize this slightly per instance so 48-70 of them don't all stride in lockstep.</summary>
+        /// randomize this slightly per instance so up to 120 of them don't all stride in lockstep.</summary>
         public float Speed = 1f;
+
+        /// <summary>Set for the deepest, least-prominent soldiers in a dense crowd (see SoldierAvatar's
+        /// LodThreshold) - Update only actually evaluates the PlayableGraph every other frame, doubling dt
+        /// on the frame it does run so clip playback speed over time is unaffected.</summary>
+        public bool LowDetail;
+        bool skipThisFrame;
 
         /// <summary>Crossfades to the named clip (substring match, e.g. "Idle", "Run_and_Shoot") if it isn't
         /// already the active one. Ignored while a TriggerOnce one-shot is still playing. startTime seeds the
@@ -153,7 +159,12 @@ namespace OutpostZero
         void Update()
         {
             if (!graph.IsValid() || activeIndex < 0) return;
-            float dt = Time.deltaTime;
+            if (LowDetail)
+            {
+                skipThisFrame = !skipThisFrame;
+                if (skipThisFrame) return;
+            }
+            float dt = Time.deltaTime * (LowDetail ? 2f : 1f);
             for (int i = 0; i < clipPlayables.Length; i++)
             {
                 bool isActive = i == activeIndex;

@@ -55,11 +55,24 @@ namespace OutpostZero
         const float LungeDistance = StandoffZ - LungeMinGap; // 1.5m forward from standoff
         const float LungeRunSpeedMultiplier = 1.5f;
 
-        // Difficulty: attacks now land roughly every SlamCadence seconds instead of every 2.5s, and there
-        // are two of them, so per-hit damage is cut to keep overall soldiers-lost-per-second about the same
-        // as the old single 2.5s-cadence slam.
-        const float SlamDamageFraction = 0.027f;
-        const float LungeDamageFraction = SlamDamageFraction * 0.5f;
+        // Both the slam and the lunge deal the same impact formula: a guaranteed base loss plus whatever
+        // extra bodies are actually standing inside the impact point's blast radius. The old formula
+        // (count*0.027, min 1) rounded a mid-size squad's loss down to a single soldier - device feedback
+        // was "he swings and nobody dies" - and its hit test (squad-root x vs hitRadius+squad.Radius) could
+        // miss entirely if the boss/squad were slightly misaligned. This always lands the base loss once an
+        // impact fires (the mandatory standoff below guarantees the squad is in range by then) and only
+        // gates the bonus radius-based loss on actual soldier/Rook positions.
+        const float ImpactDamageFraction = 0.12f; // ~12%, within the 8-15% band
+        const int ImpactMinLossSmallSquad = 2;
+        const int ImpactMinLossNormal = 3;
+        const int SmallSquadThreshold = 15;
+        const float ImpactRadius = 3.5f;
+
+        static int ImpactLoss(int count)
+        {
+            int min = count <= SmallSquadThreshold ? ImpactMinLossSmallSquad : ImpactMinLossNormal;
+            return Mathf.Max(min, Mathf.CeilToInt(count * ImpactDamageFraction));
+        }
 
         // How close the boss stops in front of the squad instead of walking onto its footprint - his
         // 6.84m height means his slam reach covers about this far. The slam's in-range/impact-damage tests
@@ -211,7 +224,6 @@ namespace OutpostZero
                     if (slamImpactTimer <= 0f)
                     {
                         slamImpactTimer = -1f;
-                        bool hits = (p.z - squad.FrontZ) <= StandoffZ && Mathf.Abs(sp.x - p.x) <= hitRadius + squad.Radius;
                         Vector3 impactPoint = ImpactPoint(p);
                         ImpactFx.Shockwave(impactPoint);
                         ImpactFx.Dust(impactPoint);
@@ -221,9 +233,13 @@ namespace OutpostZero
                         gm.HitStop(0.05f);
                         Haptics.Heavy();
                         GameUI.I?.DamageFlash(0.35f);
-                        if (hits)
+                        // The mandatory standoff below guarantees the boss is in range by the time this
+                        // timer fires, so the base loss always lands - no squad-root alignment gate to miss
+                        // on. Extra loss only comes from soldiers/Rook actually standing inside the impact
+                        // point's blast radius.
+                        if (squad.Count > 0)
                         {
-                            int n = Mathf.Max(1, Mathf.CeilToInt(squad.Count * SlamDamageFraction));
+                            int n = ImpactLoss(squad.Count) + squad.CountBodiesNear(impactPoint, ImpactRadius);
                             squad.Lose(n, "boss");
                             Effects.Number(sp + Vector3.up * 2.4f, "-" + n, new Color(1f, 0.35f, 0.3f));
                             Effects.Burst(sp + Vector3.up * 1.3f, 14, new Color(1f, 0.42f, 0.33f), 5f);
@@ -232,7 +248,7 @@ namespace OutpostZero
                 }
                 if (lungeT >= 0f)
                 {
-                    p.z = TickLunge(gm, squad, sp, p.x);
+                    p.z = TickLunge(gm, squad, sp, p);
                     lungeT += dt;
                     if (lungeT >= LungeDuration) lungeT = -1f;
                 }
@@ -257,9 +273,27 @@ namespace OutpostZero
                     }
                 }
             }
+            EnforceStandoff(squad, ref p);
             transform.position = p;
             roarTimer -= dt;
             if (roarTimer <= 0) { roarTimer = 7f; AudioManager.I?.Play(Sfx.BossRoar, 0.7f); gm.Shake(0.35f); }
+        }
+
+        /// <summary>Last-word safety net on top of the per-branch z math above: he must never end a frame
+        /// closer than StandoffZ (or, mid-lunge, LungeMinGap) in front of the squad's own front point - a
+        /// direct clamp on the boss's own z, pushing him back out if anything upstream let him encroach,
+        /// rather than relying solely on the squad's own BlockOnBoss (which only reacts to the squad
+        /// steering into him, not to the boss's own approach/lunge math). No soldier's formation slot is
+        /// ever ahead of FrontZ (see Formation.Offset's cardioid shear) and hitRadius is comfortably under
+        /// even the lunge's tighter LungeMinGap floor, so this alone keeps his footprint clear of every real
+        /// body without needing a separate pack-radius circle check (the pack's enclosing circle is much
+        /// wider than its actual forward reach, and would otherwise blunt the lunge's own step-in for a big
+        /// squad).</summary>
+        void EnforceStandoff(SquadController squad, ref Vector3 p)
+        {
+            float minGap = lungeT >= 0f ? LungeMinGap : StandoffZ;
+            float floorZ = squad.FrontZ + minGap;
+            if (p.z < floorZ) p.z = floorZ;
         }
 
         /// <summary>Kicks off the lunge's telegraph; TickLunge drives the actual step out/back every frame
@@ -280,7 +314,7 @@ namespace OutpostZero
         /// <summary>Returns this frame's boss z for the lunge in progress: holds during the telegraph, steps
         /// forward over LungeStepOut (dealing its lighter hit at closest approach), then steps back to
         /// StandoffZ over LungeStepBack.</summary>
-        float TickLunge(GameManager gm, SquadController squad, Vector3 sp, float bossX)
+        float TickLunge(GameManager gm, SquadController squad, Vector3 sp, Vector3 bossPos)
         {
             float outEnd = LungeTelegraph + LungeStepOut;
             if (lungeT < LungeTelegraph) return lungeFromZ;
@@ -291,10 +325,13 @@ namespace OutpostZero
                 if (!lungeHit && u >= 1f)
                 {
                     lungeHit = true;
-                    bool hits = Mathf.Abs(sp.x - bossX) <= hitRadius + squad.Radius;
-                    if (hits)
+                    // Same guaranteed-base-plus-radius-bonus formula as the slam - the lunge steps in to
+                    // LungeMinGap (closer than the slam's standoff), so it should never land fewer kills
+                    // than the slam does.
+                    if (squad.Count > 0)
                     {
-                        int n = Mathf.Max(1, Mathf.CeilToInt(squad.Count * LungeDamageFraction));
+                        Vector3 impactPoint = ImpactPoint(bossPos);
+                        int n = ImpactLoss(squad.Count) + squad.CountBodiesNear(impactPoint, ImpactRadius);
                         squad.Lose(n, "boss");
                         Effects.Number(sp + Vector3.up * 2.2f, "-" + n, new Color(1f, 0.5f, 0.3f));
                         Effects.Burst(sp + Vector3.up * 1.1f, 8, new Color(1f, 0.5f, 0.35f), 4f);

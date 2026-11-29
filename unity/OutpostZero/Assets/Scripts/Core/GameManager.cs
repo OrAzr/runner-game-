@@ -59,7 +59,7 @@ namespace OutpostZero
             var squadGo = new GameObject("Squad"); squadGo.transform.SetParent(runRoot.transform);
             Squad = squadGo.AddComponent<SquadController>();
             Squad.Init(level);
-            if (cam) cam.target = Squad.transform;
+            if (cam) { cam.target = Squad.transform; cam.SnapToTarget(); }
             State = GameState.Menu;
         }
 
@@ -67,6 +67,7 @@ namespace OutpostZero
         {
             if (State == GameState.Victory || State == GameState.Defeat) BuildRun();
             State = GameState.Running;
+            cam?.SnapToTarget();
             AudioManager.I?.PlayMusic();
             AudioManager.I?.Play(Sfx.UIClick);
             GameUI.I?.ShowHud();

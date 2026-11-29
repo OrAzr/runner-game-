@@ -10,12 +10,15 @@ namespace OutpostZero
     {
         // Caps rendered soldier bodies for performance/readability at big squad sizes; Count (and the
         // count-badge label, which reads Count directly) still tracks the true squad size above this.
-        public const int MaxVisible = 48;
+        public const int MaxVisible = 120;
         // Matches TouchesBody's Rook contact reach; also used as the squad's forward extent for the boss
         // standoff math in Boss.cs (FrontZ below) so the two never drift apart.
         public const float RookBodyRadius = 0.9f;
         // Formation.Offset(0, ...) always places Rook at this fixed local z ahead of the squad root.
         const float RookFrontOffset = 0.15f;
+        // Leader's steering follow time constant - SteeringInput.TargetX is the smoothing-free input;
+        // this exponential is what actually turns it into smooth sliding motion (see Update).
+        const float SteerTau = 0.07f;
         public int Count { get; private set; }
         public float Distance => transform.position.z;
         public float Radius => Formation.Radius(Mathf.Min(Count, MaxVisible), spacing);
@@ -26,6 +29,11 @@ namespace OutpostZero
         public float FrontZ => transform.position.z + RookFrontOffset + RookBodyRadius;
 
         readonly List<Soldier> soldiers = new List<Soldier>(); // index 0 unused (Rook)
+        // Each shot-open RewardBarrel (see World/RewardBarrel.cs) queues one world-space start point per
+        // recruit it grants; SpawnSoldier drains this before falling back to the normal spawn-behind-slot
+        // position, so those bodies fly in from the barrel instead of just popping into formation.
+        readonly Queue<Vector3> pendingArrivals = new Queue<Vector3>();
+        const float ArriveDuration = 0.5f;
         LevelConfig level; SteeringInput input;
         float vx, lean;
         // Eased toward Formation.SpacingFor's target every frame (see Update) instead of snapping to it,
@@ -77,10 +85,11 @@ namespace OutpostZero
                 // his gun arm out to the side while running, and that reach was clipping through the barriers
                 // even with the margin PR #13 tuned against the (arms-in) bind pose.
                 float edgeMargin = 0.75f * RookAvatar.GameplayScale;
-                // Pure linear steering: this frame's pixel delta (already converted to world units by
-                // SteeringInput) is added straight to x, then clamped once at the road edge - no cap,
-                // smoothing, or intermediate target to lag behind the finger.
-                p.x = Mathf.Clamp(p.x + input.DeltaX, -level.roadHalfWidth + edgeMargin, level.roadHalfWidth - edgeMargin);
+                // Frame-rate-independent exponential follow onto SteeringInput's TargetX - no overshoot, no
+                // velocity cap, no stepped jumps: a dropped touch-move frame just means TargetX didn't move,
+                // not that x snaps to a stale delta. Clamped once at the road edge after the follow.
+                p.x = Mathf.Lerp(p.x, input.TargetX, 1f - Mathf.Exp(-dt / SteerTau));
+                p.x = Mathf.Clamp(p.x, -level.roadHalfWidth + edgeMargin, level.roadHalfWidth - edgeMargin);
                 BlockOnBoss(gm, ref p, edgeMargin);
                 // vx now carries this frame's actual lateral delta (not a smoothed desired-velocity) - it only
                 // feeds the formation's lean/sway cosmetics (see Formation.Offset), never gates movement itself.
@@ -152,14 +161,15 @@ namespace OutpostZero
 
         Soldier SpawnSoldier(int i, int vis)
         {
-            var s = Soldier.Create(transform.parent);
+            var s = Soldier.Create(transform.parent, i);
             // Rank-and-file always carry the rifle - pickup weapons (flamethrower/shotgun) are Rook-only.
             s.ShowWeapon(WeaponType.AssaultRifle);
-            s.transform.position = transform.position + Formation.Offset(i, vis, vx, spacing, Time.time) + Vector3.back * 1.8f;
             // Face the squad's own heading immediately (yaw 0, same as Rook) instead of leaving the
             // default/last rotation in place - never eased, never a LookAt(Rook), so a recruit never reads
             // as standing with its back to him before snapping around.
             s.transform.rotation = transform.rotation;
+            if (pendingArrivals.Count > 0) s.ArriveFrom(pendingArrivals.Dequeue(), ArriveDuration);
+            else s.transform.position = transform.position + Formation.Offset(i, vis, vx, spacing, Time.time) + Vector3.back * 1.8f;
             return s;
         }
 
@@ -191,6 +201,20 @@ namespace OutpostZero
             int before = Count;
             Count = Mathf.Clamp(Count + delta, 0, level.squadCap);
             ResolveGate(GateOp.Format(delta), before, delta >= 0);
+        }
+
+        /// <summary>Grants n recruits from a shot-open RewardBarrel at world position `from`: Count grows
+        /// (clamped to squadCap) same as a gate, but every recruit that will actually get a rendered body
+        /// (i.e. still within MaxVisible) flies in from `from` over ArriveDuration instead of popping
+        /// straight into its slot - see SpawnSoldier/pendingArrivals.</summary>
+        public void AddRecruits(int n, Vector3 from)
+        {
+            if (n <= 0) return;
+            int before = Count;
+            Count = Mathf.Clamp(Count + n, 0, level.squadCap);
+            int visBefore = Mathf.Min(before, MaxVisible);
+            int visAfter = Mathf.Min(Count, MaxVisible);
+            for (int k = visBefore; k < visAfter; k++) pendingArrivals.Enqueue(from);
         }
 
         void ResolveGate(string text, int before, bool good)
@@ -238,6 +262,28 @@ namespace OutpostZero
                 if (Vector2.Distance(p2, new Vector2(sp.x, sp.z)) < 0.4f + extraReach) return true;
             }
             return false;
+        }
+
+        /// <summary>How many rendered bodies (Rook plus live soldiers) actually sit within `radius` of
+        /// `point` - used by Boss's slam/lunge impact so its bonus damage reflects real positions instead of
+        /// just the squad-root x and the formation's own (much larger) enclosing radius.</summary>
+        public int CountBodiesNear(Vector3 point, float radius)
+        {
+            var p2 = new Vector2(point.x, point.z);
+            int n = 0;
+            if (Rook.Body != null && Rook.Body.gameObject.activeSelf)
+            {
+                var bp = Rook.Body.position;
+                if (Vector2.Distance(p2, new Vector2(bp.x, bp.z)) <= radius) n++;
+            }
+            for (int i = 1; i < soldiers.Count; i++)
+            {
+                var s = soldiers[i];
+                if (s == null || s.Dying) continue;
+                var sp = s.transform.position;
+                if (Vector2.Distance(p2, new Vector2(sp.x, sp.z)) <= radius) n++;
+            }
+            return n;
         }
     }
 }

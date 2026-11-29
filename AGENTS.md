@@ -33,6 +33,27 @@ Guidelines for how Claude Code and the manager/tester work together on Outpost Z
 - Scripts/Enemies/EnemyAnimator.cs is a lightweight PlayableGraph clip player (same recipe as HeroAnimator, no Animator Controller asset); Scripts/Enemies/EnemyAvatar.cs loads the model, normalizes height, and shares one material per model across the crowd.
 - Art/model PRs for enemies should not touch gameplay tuning (hitRadius, speeds, HP, bite timing) - those stay in Zombie.cs/Boss.cs/Tuning.cs untouched.
 
+### Reward barrels
+- Shootable field pickups (World/RewardBarrel.cs, extends Damageable like WeaponCrate/Zombie/Boss) placed in
+  the gaps between gates, zombie packs and crates - never on top of one, and kept on the road
+  (`|x| <= roadHalfWidth - 1.2`). LevelConfig.barrels (a List<BarrelDef>: distance, x, hp, recruits) holds
+  2-4 per level (2 on QaLevel, never more than 4 on a real level); LevelBuilder spawns them under a
+  "Barrels" root.
+- HP and recruit reward both scale with level: HP 24 (L1/Qa) up to 55-60 (late), recruits 6 (L1/Qa) up to 15
+  (late) - see the Designed-level table in Levels.cs for the exact per-level numbers.
+- Shot open (bullets or flame), it explodes and the recruits fly a short arc (Soldier.ArriveFrom) into the
+  squad's formation, clamped to squadCap and to SquadController.MaxVisible for rendered bodies. Left
+  standing, the squad running into it is a mild obstacle instead: `Lose(Max(2, Ceil(Count*0.05)), "barrel")`,
+  no recruits granted, and it does not stop the squad's forward run.
+- Visual is `ApplyModel(Transform)`, built under a child named "Visual": loads the Meshy model at
+  Resources/Models/Barrel/barrel (raw GLB in art-source/meshy/barrel/) if present, normalizing its
+  scale/position/rotation defensively and wiring a runtime Standard material off the sibling
+  barrel.png/barrel_n.png/barrel_ms.png (albedo/normal/metallic-smoothness), falling back to the old
+  procedural red/orange cylinder placeholder (steel bands + hazard stripe) otherwise - no gameplay code
+  depends on which one renders. Import settings live in Editor/BarrelModelImport.cs (mirrors
+  WeaponModelImport.cs): no animation, materialImportMode None (the runtime material always replaces the
+  embedded one), 1024 max texture.
+
 ### Haptics
 - iOS-only feedback via Assets/Plugins/iOS/OZHaptics.mm (native UIFeedbackGenerator wrappers, extern "C",
   DllImport("__Internal")) and Scripts/Core/Haptics.cs (the gameplay-facing wrapper; a no-op outside

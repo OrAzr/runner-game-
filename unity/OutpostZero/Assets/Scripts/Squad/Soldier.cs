@@ -8,16 +8,22 @@ namespace OutpostZero
     {
         public Transform Muzzle => weapon != null && weapon.Muzzle != null ? weapon.Muzzle : transform;
         public bool Dying { get; private set; }
+        public bool Arriving { get; private set; }
         SoldierAvatar avatar;
         WeaponVisual weapon;
         float bobSeed;
-        float smoothVelZ;
+        float smoothVelX, smoothVelZ;
+        Vector3 arriveStart;
+        float arriveT, arriveDuration;
 
-        public static Soldier Create(Transform parent)
+        /// <summary>`index` is this soldier's slot position among the squad's visible bodies, used only as
+        /// a cheap, stable stand-in for "far from the camera / low visual priority" - see SoldierAvatar.Build's
+        /// LOD pass for soldiers past SquadController's dense-crowd threshold.</summary>
+        public static Soldier Create(Transform parent, int index)
         {
             var go = new GameObject("Soldier"); go.transform.SetParent(parent, false);
             var s = go.AddComponent<Soldier>();
-            s.avatar = SoldierAvatar.Build(go.transform);
+            s.avatar = SoldierAvatar.Build(go.transform, index);
             s.weapon = s.avatar.Weapon;
             s.bobSeed = Random.value * 10f;
             // Starts in Running on the very first frame (never Idle) so a fresh recruit easing into its
@@ -28,17 +34,46 @@ namespace OutpostZero
 
         public void ShowWeapon(WeaponType type) { if (weapon != null) weapon.Show(type); }
 
+        /// <summary>Flies this soldier from `start` into whatever formation slot Tick is given over
+        /// `duration` seconds (a recruit popping out of a shot barrel - see World/RewardBarrel.cs) instead of
+        /// snapping straight to its slot. Tick keeps re-aiming at the live slot every frame (not a fixed
+        /// target captured here), so the arc still lands cleanly even if the formation reflows mid-flight.</summary>
+        public void ArriveFrom(Vector3 start, float duration)
+        {
+            arriveStart = start;
+            arriveDuration = Mathf.Max(0.01f, duration);
+            arriveT = 0f;
+            Arriving = true;
+            transform.position = start;
+            transform.rotation = Quaternion.LookRotation(Vector3.forward);
+        }
+
         public void Tick(Vector3 slot, bool moving, float dt, float lean, float hw)
         {
-            // Rigid formation on x: snaps straight to its slot every frame, the same direct-mapped steering
-            // Rook himself now uses (SquadController.Update), so the whole pack pans in lockstep with no
-            // per-soldier lateral lag/overshoot. Z keeps a short SmoothDamp catch-up - the only axis that
-            // still needs easing, so a freshly spawned recruit can visibly close its spawn offset into the
-            // slot instead of popping straight there.
-            const float zCatchUpTime = 0.16f;
+            if (Arriving)
+            {
+                arriveT += dt;
+                float u = Mathf.Clamp01(arriveT / arriveDuration);
+                float ease = u * u * (3f - 2f * u);
+                var p = Vector3.Lerp(arriveStart, slot, ease);
+                p.y = Mathf.Sin(u * Mathf.PI) * 1.6f; // rises then settles into the slot
+                transform.position = p;
+                // Faces the squad's own heading (+Z) the whole way, never the slot direction - reads as
+                // "falling in" rather than the recruit turning to look at where it's flying.
+                transform.rotation = Quaternion.LookRotation(Vector3.forward);
+                if (weapon != null) weapon.Tick(dt);
+                if (avatar != null) avatar.Tick(true); // always Running mid-arc
+                if (u >= 1f) { Arriving = false; smoothVelZ = 0f; }
+                return;
+            }
+            // Converges onto its formation slot with a short SmoothDamp catch-up on both axes (not a rigid
+            // snap) - outer soldiers naturally trail the leader a little instead of panning in lockstep,
+            // which is what keeps a wide steer reading as a cohesive blob rather than a slab of bodies
+            // moving as one rigid unit.
+            const float CatchUpTime = 0.13f;
             var p = transform.position;
-            p.x = Mathf.Clamp(slot.x, -hw, hw);
-            p.z = Mathf.SmoothDamp(p.z, slot.z, ref smoothVelZ, zCatchUpTime);
+            p.x = Mathf.SmoothDamp(p.x, Mathf.Clamp(slot.x, -hw, hw), ref smoothVelX, CatchUpTime);
+            p.z = Mathf.SmoothDamp(p.z, slot.z, ref smoothVelZ, CatchUpTime);
             // The rigged model plays its own Running clip, so the old procedural hop (added on top of every
             // frame's pose) doubled up with the clip's own motion; the primitive fallback has no locomotion
             // animation of its own, so it still gets the bob.
