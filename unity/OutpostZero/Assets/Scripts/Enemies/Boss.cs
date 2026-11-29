@@ -75,7 +75,7 @@ namespace OutpostZero
         // miss entirely if the boss/squad were slightly misaligned. This always lands the base loss once an
         // impact fires (the mandatory standoff below guarantees the squad is in range by then) and only
         // gates the bonus radius-based loss on actual soldier/Rook positions.
-        const float ImpactDamageFraction = 0.12f; // ~12% - lunges now actually land (TickLunge fix), so back off from 0.16
+        const float ImpactDamageFraction = 0.08f; // ~8% - lunges now actually land (TickLunge fix), so back off further from 0.12 to hit the 50-70% loss target
         const int ImpactMinLossSmallSquad = 2;
         const int ImpactMinLossNormal = 3;
         const int SmallSquadThreshold = 15;
