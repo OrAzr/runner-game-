@@ -8,7 +8,7 @@ namespace OutpostZero
     {
         public WeaponType Current { get; private set; } = WeaponType.AssaultRifle;
         public float PickupTimeLeft { get; private set; }
-        SquadController squad; float shotAcc, emberT; bool flameOn; FlameStream flameFx;
+        SquadController squad; float rookShotAcc, soldierShotAcc, emberT; bool flameOn; FlameStream flameFx;
         WeaponType shown = (WeaponType)(-1);
 
         public void Init(SquadController s)
@@ -33,22 +33,34 @@ namespace OutpostZero
             float dt = Time.deltaTime;
             if (Current != WeaponType.AssaultRifle) { PickupTimeLeft -= dt; if (PickupTimeLeft <= 0) Current = WeaponType.AssaultRifle; }
             ApplyLook();
-            var w = WeaponDef.Get(Current);
             var tune = Tuning.Current;
-            int vis = Mathf.Max(1, Mathf.Min(squad.Count, SquadController.MaxVisible));
             int totalVisible = Mathf.Min(squad.Count, SquadController.MaxVisible);
-            int soldierShooters = Mathf.RoundToInt(Mathf.Max(0, totalVisible - 1) * Mathf.Clamp01(tune.soldierShootFraction));
-            // Rook and soldiers get independent fire-rate multipliers, but mirror the original "shooters"
-            // count exactly when both are 1 (the default), including the totalVisible == 0 edge case.
-            float effectiveShooters = totalVisible <= 0 ? 0f
-                : Mathf.Max(0f, tune.rookFireRateMult) + soldierShooters * Mathf.Max(0f, tune.soldierFireRateMult);
-            float damage = w.damage * Mathf.Max(0f, tune.damageMult);
+            // During the boss fight, aim each shot at the boss instead of firing world-forward - otherwise
+            // only shooters already lined up within the boss's hitRadius of center ever land a hit, so most
+            // of the squad's fire visibly misses a stationary target. Gates are always passed during the
+            // run (never BossFight), so this never touches gate-counter aim.
+            bool aimBoss = gm.State == GameState.BossFight && gm.Boss != null && gm.Boss.Alive;
 
+            // Rook carries whatever's currently equipped (rifle, or a timed flamethrower/shotgun pickup);
+            // the rest of the squad never re-skins or re-arms off his pickup (see SquadController.ShowWeapon/
+            // SpawnSoldier) and keeps firing its own rifles in the same Update so a flamethrower pickup
+            // doesn't silently turn off the whole squad's bullet damage.
+            FireRook(gm, tune, aimBoss, dt);
+            FireSoldiers(gm, tune, aimBoss, dt, totalVisible);
+        }
+
+        /// <summary>Rook's own weapon only - flame DPS while a flamethrower pickup is active (scaled by his
+        /// own fire-rate multiplier, not the whole squad's shooter count), otherwise rifle/shotgun bullets
+        /// fired from his muzzle alone.</summary>
+        void FireRook(GameManager gm, TuningSettings tune, bool aimBoss, float dt)
+        {
+            var w = WeaponDef.Get(Current);
             if (Current == WeaponType.Flamethrower)
             {
                 SetFlame(true);
                 if (flameFx != null) flameFx.Tick(w.range);
-                float R = w.range + squad.Radius * 0.5f, dps = w.dps * Mathf.Max(0f, tune.damageMult) * (4 + effectiveShooters);
+                float R = w.range + squad.Radius * 0.5f;
+                float dps = w.dps * Mathf.Max(0f, tune.damageMult) * Mathf.Max(0f, tune.rookFireRateMult);
                 var targets = gm.Targets; var sp = transform.position;
                 emberT += dt;
                 bool toasted = false;
@@ -68,20 +80,16 @@ namespace OutpostZero
                 return;
             }
             SetFlame(false);
-            float rate = effectiveShooters * w.rate;
+            float damage = w.damage * Mathf.Max(0f, tune.damageMult);
+            float rate = Mathf.Max(0f, tune.rookFireRateMult) * w.rate;
             if (tune.maxShotsPerSecond > 0f) rate = Mathf.Min(rate, tune.maxShotsPerSecond);
-            shotAcc += rate * dt;
-            int shots = Mathf.FloorToInt(shotAcc); shotAcc -= shots;
+            rookShotAcc += rate * dt;
+            int shots = Mathf.FloorToInt(rookShotAcc); rookShotAcc -= shots;
             if (shots > 0) AudioManager.I?.Play(w.sfx, Current == WeaponType.AssaultRifle ? 0.46f : 0.62f, Random.Range(0.92f, 1.12f), Current == WeaponType.AssaultRifle ? 0.055f : 0.12f);
             bool shotgun = Current == WeaponType.Shotgun;
-            // During the boss fight, aim each shot at the boss instead of firing world-forward - otherwise
-            // only shooters already lined up within the boss's hitRadius of center ever land a hit, so most
-            // of the squad's fire visibly misses a stationary target. Gates are always passed during the
-            // run (never BossFight), so this never touches gate-counter aim.
-            bool aimBoss = gm.State == GameState.BossFight && gm.Boss != null && gm.Boss.Alive;
             while (shots-- > 0)
             {
-                Vector3 m = squad.MuzzleOf(Random.Range(0, vis));
+                Vector3 m = squad.Rook != null ? squad.Rook.Muzzle.position : transform.position;
                 Vector3 baseDir = Vector3.forward;
                 if (aimBoss)
                 {
@@ -90,7 +98,7 @@ namespace OutpostZero
                 }
                 Effects.MuzzleFlash(m, baseDir, w.tracer, shotgun ? 0.72f : 0.26f);
                 if (squad.Rook != null) squad.Rook.Kick(shotgun ? 1f : 0.35f);
-                if (shotgun && gm != null) gm.Shake(0.08f);
+                if (shotgun) gm.Shake(0.08f);
                 if (!shotgun && Random.value < 0.22f) Effects.Shell(m);
                 for (int p = 0; p < w.pellets; p++)
                 {
@@ -98,6 +106,38 @@ namespace OutpostZero
                     Vector3 dir = aimBoss ? Quaternion.AngleAxis(a * Mathf.Rad2Deg, Vector3.up) * baseDir : new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a));
                     Projectile.Fire(m, dir, w.speed, w.range, damage, w.tracer, w.gate, shotgun);
                 }
+            }
+        }
+
+        /// <summary>Rank-and-file always fire the assault rifle from their own muzzles, independent of
+        /// whatever Rook has equipped - this is the only place soldiers deal bullet damage, so it keeps
+        /// firing (at its own soldierFireRateMult-scaled rate) even while Rook is mid-flamethrower.</summary>
+        void FireSoldiers(GameManager gm, TuningSettings tune, bool aimBoss, float dt, int totalVisible)
+        {
+            int soldierCount = Mathf.Max(0, totalVisible - 1);
+            if (soldierCount <= 0) return;
+            var rifle = WeaponDef.Get(WeaponType.AssaultRifle);
+            float damage = rifle.damage * Mathf.Max(0f, tune.damageMult);
+            int soldierShooters = Mathf.RoundToInt(soldierCount * Mathf.Clamp01(tune.soldierShootFraction));
+            float rate = soldierShooters * Mathf.Max(0f, tune.soldierFireRateMult) * rifle.rate;
+            if (tune.maxShotsPerSecond > 0f) rate = Mathf.Min(rate, tune.maxShotsPerSecond);
+            soldierShotAcc += rate * dt;
+            int shots = Mathf.FloorToInt(soldierShotAcc); soldierShotAcc -= shots;
+            if (shots > 0) AudioManager.I?.Play(rifle.sfx, 0.46f, Random.Range(0.92f, 1.12f), 0.055f);
+            while (shots-- > 0)
+            {
+                Vector3 m = squad.MuzzleOf(Random.Range(1, totalVisible));
+                Vector3 baseDir = Vector3.forward;
+                if (aimBoss)
+                {
+                    Vector3 toBoss = gm.Boss.transform.position - m; toBoss.y = 0f;
+                    if (toBoss.sqrMagnitude > 0.0001f) baseDir = toBoss.normalized;
+                }
+                Effects.MuzzleFlash(m, baseDir, rifle.tracer, 0.26f);
+                if (Random.value < 0.22f) Effects.Shell(m);
+                float a = Random.Range(-rifle.spread, rifle.spread);
+                Vector3 dir = aimBoss ? Quaternion.AngleAxis(a * Mathf.Rad2Deg, Vector3.up) * baseDir : new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a));
+                Projectile.Fire(m, dir, rifle.speed, rifle.range, damage, rifle.tracer, rifle.gate, false);
             }
         }
 

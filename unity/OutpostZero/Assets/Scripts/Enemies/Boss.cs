@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 
 namespace OutpostZero
@@ -6,9 +7,6 @@ namespace OutpostZero
     public class Boss : Zombie
     {
         float speed, roarTimer = 6f, fightStart;
-        // Sped up (same reasoning as Zombie.DeadSpeed) so the collapse reads as finished within the
-        // existing 0.9s win-delay window instead of changing that delay.
-        const float DeadSpeed = 2.2f;
 
         // The old hitRadius (1.6) was tuned against the boss's old ~5.12m height (BaseHeight * the legacy
         // 3.2 scale passed to Build below); grown by the same ratio so reach keeps pace with the new,
@@ -32,14 +30,40 @@ namespace OutpostZero
         const float ScreamClipLength = 2.8f; // authored Zombie_Scream length (seconds) at 1x
         const float ScreamDuration = ScreamClipLength / ScreamSpeedMultiplier; // ~1.9s
 
-        // Slam cadence: TriggerOnce plays the clip at 1.2x, so its 3.0s authored length takes exactly the
-        // same 2.5s as the cadence itself - no idle gap and no overlap between one slam's end and the next
+        // Slam cadence: TriggerOnce plays the clip at ~1.76x, so its 3.0s authored length takes exactly the
+        // same ~1.7s as the cadence itself - no idle gap and no overlap between one slam's end and the next
         // one's start. The impact (damage/effects) lands at ImpactDelay seconds into that window, matching
-        // the clip's own ~1.8s (authored) impact frame at 1.2x.
-        const float SlamSpeedMultiplier = 1.2f;
+        // the clip's own ~1.8s (authored) impact frame at the new speed.
+        const float SlamSpeedMultiplier = 3.0f / 1.7f; // ~1.76x, shortened from the old 1.2x/2.5s cadence
         const float SlamClipLength = 3.0f; // authored Charged_Ground_Slam length (seconds) at 1x
-        const float SlamCadence = SlamClipLength / SlamSpeedMultiplier; // 2.5s
-        const float ImpactDelay = 1.5f;
+        const float SlamCadence = SlamClipLength / SlamSpeedMultiplier; // ~1.7s
+        const float SlamImpactClipTime = 1.8f; // authored impact frame time, unchanged by speed
+        const float ImpactDelay = SlamImpactClipTime / SlamSpeedMultiplier; // ~1.02s
+
+        // Second mid-fight attack, alternating with the slam (slam, lunge, slam, ...) on the same cadence
+        // timer so the boss is never standing idle between slams. Telegraphed with the same fist glow as
+        // the slam, just shorter, then a quick forward-and-back step instead of a full clip-length wind-up.
+        const float LungeTelegraph = 0.3f;
+        const float LungeStepOut = 0.45f;
+        const float LungeStepBack = 0.4f;
+        const float LungeDuration = LungeTelegraph + LungeStepOut + LungeStepBack;
+        // Never let the lunge close the gap past this - still clearly in front of the squad's footprint,
+        // not walking onto it. This is also the lunge's actual forward travel (StandoffZ - LungeMinGap),
+        // so StartLunge's Mathf.Max below is a no-op today but keeps the floor authoritative if either
+        // constant gets retuned later.
+        const float LungeMinGap = StandoffZ - 1.5f;
+        const float LungeDistance = StandoffZ - LungeMinGap; // 1.5m forward from standoff
+        const float LungeRunSpeedMultiplier = 1.5f;
+
+        // Difficulty: attacks now land roughly every SlamCadence seconds instead of every 2.5s, and there
+        // are two of them, so per-hit damage is cut to keep overall soldiers-lost-per-second about the same
+        // as the old single 2.5s-cadence slam.
+        const float SlamDamageFraction = 0.027f;
+        const float LungeDamageFraction = SlamDamageFraction * 0.5f;
+
+        // Lateral tracking: a fixed per-second speed instead of a sluggish lerp, so the boss visibly
+        // sidesteps to the squad's x instead of crawling toward it over several seconds.
+        const float SidestepSpeed = 4f;
 
         // How close the boss stops in front of the squad instead of walking onto its footprint - his
         // 6.84m height means his slam reach covers about this far. The slam's in-range/impact-damage tests
@@ -51,6 +75,10 @@ namespace OutpostZero
         float screamTimer;
         float slamCadenceTimer;
         float slamImpactTimer = -1f; // -1 when no slam impact is pending
+        bool slamNext = true; // alternates slam/lunge each time the cadence fires
+        float lungeT = -1f; // -1 when no lunge is in progress
+        float lungeFromZ, lungeToZ;
+        bool lungeHit;
 
         // Hand bones for the slam wind-up telegraph glow (ImpactFx) - found once at Init, null for the
         // primitive fallback body.
@@ -146,9 +174,10 @@ namespace OutpostZero
             var toSquad = new Vector3(sp.x - p.x, 0, sp.z - p.z);
             // Meshy model faces +Z; the old box placeholder faced -Z.
             if (toSquad.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(anim != null ? toSquad.normalized : -toSquad.normalized);
-            // Track the squad's x even once in melee range (not just while closing the gap), so it doesn't
-            // drift out of alignment while the player keeps steering during the fight.
-            p.x = Mathf.Lerp(p.x, sp.x, 0.3f * dt);
+            // Track the squad's x even once in melee range (not just while closing the gap) at a visible
+            // sidestep pace instead of crawling toward it, so it doesn't drift out of alignment while the
+            // player keeps steering during the fight.
+            p.x = Mathf.MoveTowards(p.x, sp.x, SidestepSpeed * dt);
 
             bool inRange = (p.z - squad.FrontZ) <= StandoffZ;
             if (!inRange)
@@ -159,9 +188,10 @@ namespace OutpostZero
                 float mult = Mathf.Clamp(speed / WalkClipSpeed, MinWalkMultiplier, MaxWalkMultiplier);
                 anim?.Play("Walking", true, 0f, mult);
                 // Re-closing the gap resets the cadence/impact so catching back up doesn't immediately pay
-                // off a slam that was already interrupted mid-windup.
+                // off an attack that was already interrupted mid-windup.
                 slamCadenceTimer = 0f;
                 slamImpactTimer = -1f;
+                lungeT = -1f;
                 ImpactFx.TelegraphCancel();
             }
             else if (!hasScreamed)
@@ -198,25 +228,89 @@ namespace OutpostZero
                         GameUI.I?.DamageFlash(0.35f);
                         if (hits)
                         {
-                            int n = Mathf.Max(1, Mathf.CeilToInt(squad.Count * 0.04f));
+                            int n = Mathf.Max(1, Mathf.CeilToInt(squad.Count * SlamDamageFraction));
                             squad.Lose(n, "boss");
                             Effects.Number(sp + Vector3.up * 2.4f, "-" + n, new Color(1f, 0.35f, 0.3f));
                             Effects.Burst(sp + Vector3.up * 1.3f, 14, new Color(1f, 0.42f, 0.33f), 5f);
                         }
                     }
                 }
+                if (lungeT >= 0f)
+                {
+                    p.z = TickLunge(gm, squad, sp, p.x);
+                    lungeT += dt;
+                    if (lungeT >= LungeDuration) lungeT = -1f;
+                }
+                // Both attacks share one cadence timer so they land on the same ~1.7s rhythm regardless of
+                // which one just played - a lunge's own animation finishes well inside that window, so the
+                // boss is never caught mid-attack when the timer fires the next one.
                 slamCadenceTimer -= dt;
-                if (slamCadenceTimer <= 0f)
+                if (slamCadenceTimer <= 0f && slamImpactTimer < 0f && lungeT < 0f)
                 {
                     slamCadenceTimer = SlamCadence;
-                    slamImpactTimer = ImpactDelay;
-                    anim?.TriggerOnce("Charged_Ground_Slam", SlamSpeedMultiplier);
-                    ImpactFx.TelegraphStart(leftHandBone, rightHandBone, ImpactDelay);
+                    if (slamNext)
+                    {
+                        slamNext = false;
+                        slamImpactTimer = ImpactDelay;
+                        anim?.TriggerOnce("Charged_Ground_Slam", SlamSpeedMultiplier);
+                        ImpactFx.TelegraphStart(leftHandBone, rightHandBone, ImpactDelay);
+                    }
+                    else
+                    {
+                        slamNext = true;
+                        StartLunge(squad, p.z);
+                    }
                 }
             }
             transform.position = p;
             roarTimer -= dt;
             if (roarTimer <= 0) { roarTimer = 7f; AudioManager.I?.Play(Sfx.BossRoar, 0.7f); gm.Shake(0.35f); }
+        }
+
+        /// <summary>Kicks off the lunge's telegraph; TickLunge drives the actual step out/back every frame
+        /// after this. currentZ is this frame's already-updated boss z (the gap closed is measured from
+        /// here, not from StandoffZ directly, so a lunge starting slightly off the nominal standoff still
+        /// reads correctly).</summary>
+        void StartLunge(SquadController squad, float currentZ)
+        {
+            lungeT = 0f;
+            lungeHit = false;
+            lungeFromZ = currentZ;
+            float desiredGap = StandoffZ - LungeDistance;
+            float targetGap = Mathf.Max(desiredGap, LungeMinGap);
+            lungeToZ = squad.FrontZ + targetGap;
+            ImpactFx.TelegraphStart(leftHandBone, rightHandBone, LungeTelegraph);
+        }
+
+        /// <summary>Returns this frame's boss z for the lunge in progress: holds during the telegraph, steps
+        /// forward over LungeStepOut (dealing its lighter hit at closest approach), then steps back to
+        /// StandoffZ over LungeStepBack.</summary>
+        float TickLunge(GameManager gm, SquadController squad, Vector3 sp, float bossX)
+        {
+            float outEnd = LungeTelegraph + LungeStepOut;
+            if (lungeT < LungeTelegraph) return lungeFromZ;
+            if (lungeT < outEnd)
+            {
+                float u = Mathf.Clamp01((lungeT - LungeTelegraph) / LungeStepOut);
+                anim?.Play("Running", true, 0f, LungeRunSpeedMultiplier);
+                if (!lungeHit && u >= 1f)
+                {
+                    lungeHit = true;
+                    bool hits = Mathf.Abs(sp.x - bossX) <= hitRadius + squad.Radius;
+                    if (hits)
+                    {
+                        int n = Mathf.Max(1, Mathf.CeilToInt(squad.Count * LungeDamageFraction));
+                        squad.Lose(n, "boss");
+                        Effects.Number(sp + Vector3.up * 2.2f, "-" + n, new Color(1f, 0.5f, 0.3f));
+                        Effects.Burst(sp + Vector3.up * 1.1f, 8, new Color(1f, 0.5f, 0.35f), 4f);
+                    }
+                    gm.Shake(0.3f);
+                    Haptics.Medium();
+                }
+                return Mathf.Lerp(lungeFromZ, lungeToZ, u);
+            }
+            float back = Mathf.Clamp01((lungeT - outEnd) / LungeStepBack);
+            return Mathf.Lerp(lungeToZ, lungeFromZ, back);
         }
 
         protected override void OnHit(bool fromBullet, float amount)
@@ -245,6 +339,16 @@ namespace OutpostZero
             }
         }
 
+        // Full-speed Dead clip (the fall lands around 2.2s into its authored 3.0s length) instead of the
+        // old 2.2x-sped-up version, so the collapse reads clearly instead of the boss vanishing mid-fall.
+        const float DeathClipLength = 3.0f;
+        const float DeathHoldAfterClip = 1.6f;
+        const float DeathSinkDuration = 0.8f;
+        const float DeathSinkDepth = 3.5f;
+        // Lets the player see the fall and the start of the hold before the victory UI can appear - the
+        // UI itself may still show up while the corpse is holding/sinking, which is fine.
+        const float WinDelay = 2.4f;
+
         protected override void Die()
         {
             Debug.Log("[BOSS] down in " + (Time.time - fightStart).ToString("F2") + "s hpWas=" + maxHp);
@@ -254,14 +358,35 @@ namespace OutpostZero
             AudioManager.I?.Play(Sfx.BossRoar, 0.8f, 1.3f);
             Effects.Burst(transform.position + Vector3.up * 2, 60, new Color(0.62f, 0.82f, 0.29f), 8f);
             Effects.Burst(transform.position + Vector3.up * 2, 30, new Color(1f, 0.38f, 0.19f), 6f);
-            GameManager.I.Invoke(nameof(GameManager.WinAfterBoss), 0.9f);
-            if (anim != null) { anim.TriggerOnce("Dead", DeadSpeed); Invoke(nameof(HideBody), 0.9f); }
+            // Bigger than a mid-fight slam's impact - reuses the same pooled shockwave/dust/debris/crack
+            // effects instead of allocating a one-off death-only VFX set.
+            var groundPoint = transform.position; groundPoint.y = 0f;
+            ImpactFx.Shockwave(groundPoint);
+            ImpactFx.Dust(groundPoint);
+            ImpactFx.Debris(groundPoint);
+            ImpactFx.CrackDecal(groundPoint);
+            GameManager.I.Invoke(nameof(GameManager.WinAfterBoss), WinDelay);
+            if (anim != null) { anim.TriggerOnce("Dead"); StartCoroutine(DeathSink()); }
             else gameObject.SetActive(false);
         }
 
-        /// <summary>Lets the Dead clip play for the same 0.9s window GameManager already waits before
-        /// WinAfterBoss, instead of hiding the model the instant hp hits 0 - purely cosmetic staging, the
-        /// win delay itself is unchanged.</summary>
-        void HideBody() => gameObject.SetActive(false);
+        /// <summary>Holds the Dead clip's last pose (EnemyAnimator already clamps one-shots there) for
+        /// DeathHoldAfterClip once it finishes, then sinks the body into the ground over DeathSinkDuration
+        /// before deactivating - purely cosmetic staging, the win delay above is independent of this.</summary>
+        IEnumerator DeathSink()
+        {
+            yield return new WaitForSeconds(DeathClipLength + DeathHoldAfterClip);
+            Vector3 start = modelRoot != null ? modelRoot.localPosition : Vector3.zero;
+            float t = 0f;
+            while (t < DeathSinkDuration)
+            {
+                t += Time.deltaTime;
+                float sink = DeathSinkDepth * Mathf.Clamp01(t / DeathSinkDuration);
+                if (modelRoot != null) modelRoot.localPosition = start + Vector3.down * sink;
+                else transform.position -= Vector3.up * Time.deltaTime * (DeathSinkDepth / DeathSinkDuration);
+                yield return null;
+            }
+            gameObject.SetActive(false);
+        }
     }
 }
