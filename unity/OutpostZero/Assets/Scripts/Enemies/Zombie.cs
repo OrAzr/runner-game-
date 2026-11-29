@@ -238,6 +238,49 @@ namespace OutpostZero
             StartCoroutine(Pop(false));
         }
 
+        /// <summary>Barrel-explosion kill: skips the normal Die() animation hold and instead flings the body
+        /// outward from `origin` and up on a short spinning arc before despawning - a cheap stand-in for a
+        /// ragdoll with no PhysX rigidbody/collider added.</summary>
+        public void ExplosionKill(Vector3 origin)
+        {
+            if (!Alive) return;
+            Alive = false;
+            GameManager.I?.Unregister(this);
+            GameManager.I.Kills++;
+            Haptics.Kill();
+            AudioManager.I?.Play(Sfx.ZombieDeath, 0.72f, Random.Range(0.9f, 1.14f), 0.05f);
+            var p = transform.position + Vector3.up;
+            Effects.Impact(p, new Color(1f, 0.95f, 0.65f));
+            Effects.Burst(p, 22, new Color(0.56f, 0.69f, 0.29f), 6.5f);
+            anim?.TriggerOnce("Dead", DeadSpeed);
+            StartCoroutine(ExplosionFling(origin));
+        }
+
+        const float ExplosionFlingSeconds = 0.55f, ExplosionFlingHeight = 2.4f;
+        IEnumerator ExplosionFling(Vector3 origin)
+        {
+            var start = transform.position;
+            var away = new Vector3(start.x - origin.x, 0f, start.z - origin.z);
+            if (away.sqrMagnitude < 0.0001f) away = new Vector3(Random.Range(-1f, 1f), 0f, Random.Range(-1f, 1f));
+            away.Normalize();
+            var end = start + away * Random.Range(2.2f, 3.6f);
+            var spinAxis = new Vector3(Random.Range(-1f, 1f), Random.Range(-1f, 1f), Random.Range(-1f, 1f)).normalized;
+            float spinDeg = Random.Range(360f, 900f) * (Random.value < 0.5f ? -1f : 1f);
+            var startRot = transform.rotation;
+            float t = 0f;
+            while (t < ExplosionFlingSeconds)
+            {
+                t += Time.deltaTime;
+                float k = Mathf.Clamp01(t / ExplosionFlingSeconds);
+                var pos = Vector3.Lerp(start, end, k);
+                pos.y = start.y + Mathf.Sin(k * Mathf.PI) * ExplosionFlingHeight;
+                transform.position = pos;
+                transform.rotation = startRot * Quaternion.AngleAxis(spinDeg * k, spinAxis);
+                yield return null;
+            }
+            Destroy(gameObject);
+        }
+
         const float DeathHoldSeconds = 1.2f;
         const float PunchBeforeDeathSeconds = 0.4f;
         // Authored Dead clip is 90 frames @30fps (3.0s) and barely starts falling before 1.4s - sped up so

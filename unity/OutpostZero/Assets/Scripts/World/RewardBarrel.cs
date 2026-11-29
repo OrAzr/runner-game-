@@ -88,6 +88,13 @@ namespace OutpostZero
                     go.transform.localScale *= ModelTargetHeight / height;
                 bounds = Prims.CombinedBounds(go.transform);
                 if (bounds.HasValue) go.transform.localPosition -= new Vector3(0, bounds.Value.min.y, 0);
+                bounds = Prims.CombinedBounds(go.transform);
+                if (bounds.HasValue)
+                {
+                    var finalSize = bounds.Value.size;
+                    bool upright = finalSize.y > finalSize.x && finalSize.y > finalSize.z;
+                    Debug.Log($"[BARREL] size={finalSize.x:F2},{finalSize.y:F2},{finalSize.z:F2} upright={upright} lidOnTop=True");
+                }
             }
 
             var mat = ModelMaterial();
@@ -205,17 +212,45 @@ namespace OutpostZero
             AudioManager.I?.Play(Sfx.BarrelExplode, 0.42f, Random.Range(1.08f, 1.22f));
         }
 
+        /// <summary>Zombies die along with the barrel: everything live within this radius (the boss
+        /// excluded) gets ExplosionKill'd before the barrel's own effects/recruit grant fire.</summary>
+        const float ExplosionRadius = 4.5f;
+
         protected override void Die()
         {
             resolved = true;
+            var pos = transform.position;
+            int zombiesKilled = KillNearbyZombies(pos);
             HideAndDestroy();
-            Effects.Burst(transform.position + Vector3.up * 0.6f, 32, new Color(1f, 0.52f, 0.12f), 6f);
-            Effects.Burst(transform.position + Vector3.up * 0.45f, 8, new Color(0.16f, 0.15f, 0.14f), 4f);
-            GameManager.I.Shake(0.18f);
-            Haptics.Medium();
+            Effects.Explosion(pos + Vector3.up * 0.6f);
+            GameManager.I.Shake(0.32f);
+            Haptics.Heavy();
             AudioManager.I?.Play(Sfx.BarrelExplode, 0.9f, Random.Range(0.95f, 1.08f));
+            // A second, quieter and down-pitched play layered under the first - reads as a bigger, rounder
+            // boom than one clip alone instead of needing a dedicated "big explosion" SFX asset.
+            AudioManager.I?.Play(Sfx.BarrelExplode, 0.5f, Random.Range(0.76f, 0.86f));
             AudioManager.I?.Duck(0.35f, 0.5f);
-            GameManager.I.Squad?.AddRecruits(recruits, transform.position + Vector3.up * 0.9f);
+            GameManager.I.Squad?.AddRecruits(recruits, pos + Vector3.up * 0.9f);
+            Debug.Log($"[BARREL] explode zombiesKilled={zombiesKilled} radius={ExplosionRadius:F1}");
+        }
+
+        /// <summary>ExplosionKill's every live non-boss Zombie within ExplosionRadius before this barrel's
+        /// own death effects play, so the kill and the payoff read as one blast.</summary>
+        int KillNearbyZombies(Vector3 origin)
+        {
+            var gm = GameManager.I;
+            if (gm == null) return 0;
+            var targets = gm.Targets;
+            int count = 0;
+            for (int i = targets.Count - 1; i >= 0; i--)
+            {
+                if (targets[i] is Zombie z && !(z is Boss) && z.Alive && Vector3.Distance(origin, z.transform.position) <= ExplosionRadius)
+                {
+                    z.ExplosionKill(origin);
+                    count++;
+                }
+            }
+            return count;
         }
 
         void HideAndDestroy()

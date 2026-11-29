@@ -30,30 +30,43 @@ namespace OutpostZero
         const float ScreamClipLength = 2.8f; // authored Zombie_Scream length (seconds) at 1x
         const float ScreamDuration = ScreamClipLength / ScreamSpeedMultiplier; // ~1.9s
 
-        // Slam cadence: TriggerOnce plays the clip at ~1.76x, so its 3.0s authored length takes exactly the
-        // same ~1.7s as the cadence itself - no idle gap and no overlap between one slam's end and the next
-        // one's start. The impact (damage/effects) lands at ImpactDelay seconds into that window, matching
-        // the clip's own ~1.8s (authored) impact frame at the new speed.
-        const float SlamSpeedMultiplier = 3.0f / 1.7f; // ~1.76x, shortened from the old 1.2x/2.5s cadence
+        // Slam cadence: TriggerOnce plays the clip at ~2.14x, so its 3.0s authored length takes exactly the
+        // same ~1.4s as the cadence itself - no idle gap and no overlap between one slam's end and the next
+        // one's start. Sped up from the old 1.7s cadence (device feedback: slams weren't frequent enough to
+        // threaten a big squad before the boss died) - the impact (damage/effects) still lands at
+        // ImpactDelay seconds into that window, matching the clip's own ~1.8s (authored) impact frame at
+        // the new speed.
+        const float SlamSpeedMultiplier = 3.0f / 1.4f; // ~2.14x, shortened from the old 1.76x/1.7s cadence
         const float SlamClipLength = 3.0f; // authored Charged_Ground_Slam length (seconds) at 1x
-        const float SlamCadence = SlamClipLength / SlamSpeedMultiplier; // ~1.7s
+        const float SlamCadence = SlamClipLength / SlamSpeedMultiplier; // 1.4s
         const float SlamImpactClipTime = 1.8f; // authored impact frame time, unchanged by speed
-        const float ImpactDelay = SlamImpactClipTime / SlamSpeedMultiplier; // ~1.02s
+        const float ImpactDelay = SlamImpactClipTime / SlamSpeedMultiplier; // ~0.84s
+
+        // Enrage under 30% HP: shorter cadence and harder impacts, plus a chance to queue the lunge again
+        // instead of alternating strictly back to a slam - the second attack shows up more often once the
+        // boss is low, on top of already hitting harder.
+        const float EnrageHpFraction = 0.3f;
+        const float EnrageCadenceMult = 0.72f;
+        const float EnrageDamageMult = 1.35f;
+        const float EnrageExtraLungeChance = 0.35f;
+        bool Enraged => hp <= maxHp * EnrageHpFraction;
 
         // Second mid-fight attack, alternating with the slam (slam, lunge, slam, ...) on the same cadence
         // timer so the boss is never standing idle between slams. Telegraphed with the same fist glow as
         // the slam, just shorter, then a quick forward-and-back step instead of a full clip-length wind-up.
-        const float LungeTelegraph = 0.3f;
-        const float LungeStepOut = 0.45f;
-        const float LungeStepBack = 0.4f;
-        const float LungeDuration = LungeTelegraph + LungeStepOut + LungeStepBack;
+        // Deepened and sped up from the original (1.5m/1.5x) so it reads as a genuine second threat rather
+        // than a weaker footnote to the slam.
+        const float LungeTelegraph = 0.35f;
+        const float LungeStepOut = 0.42f;
+        const float LungeStepBack = 0.38f;
+        const float LungeDuration = LungeTelegraph + LungeStepOut + LungeStepBack; // 1.15s, inside SlamCadence
         // Never let the lunge close the gap past this - still clearly in front of the squad's footprint,
         // not walking onto it. This is also the lunge's actual forward travel (StandoffZ - LungeMinGap),
         // so StartLunge's Mathf.Max below is a no-op today but keeps the floor authoritative if either
         // constant gets retuned later.
-        const float LungeMinGap = StandoffZ - 1.5f;
-        const float LungeDistance = StandoffZ - LungeMinGap; // 1.5m forward from standoff
-        const float LungeRunSpeedMultiplier = 1.5f;
+        const float LungeMinGap = StandoffZ - 2.0f;
+        const float LungeDistance = StandoffZ - LungeMinGap; // 2.0m forward from standoff
+        const float LungeRunSpeedMultiplier = 1.8f;
 
         // Both the slam and the lunge deal the same impact formula: a guaranteed base loss plus whatever
         // extra bodies are actually standing inside the impact point's blast radius. The old formula
@@ -89,6 +102,13 @@ namespace OutpostZero
         float lungeFromZ, lungeToZ;
         bool lungeHit;
 
+        // QA telemetry (item: "[BOSS] fightStart/fightEnd" logging) - squadCountAtStart is the squad's size
+        // the instant this fight began (also what the HP formula below scales off), slams/lunges count how
+        // many of each attack actually fired over the fight.
+        int squadCountAtStart;
+        int slamCount, lungeCount;
+        bool fightEndLogged;
+
         // Hand bones for the slam wind-up telegraph glow (ImpactFx) - found once at Init, null for the
         // primitive fallback body.
         Transform leftHandBone, rightHandBone;
@@ -115,9 +135,29 @@ namespace OutpostZero
         protected override string ResourcePath => "Models/Boss/boss";
         protected override bool IsBossModel => true;
 
-        public void Init(float hpValue, float walkSpeed)
+        // A 60-soldier rifle-only squad's fire caps out around Tuning.maxShotsPerSecond (~72 dps from
+        // soldiers, plus Rook's own ~2.2) regardless of how much bigger the squad gets - so above that
+        // breakeven, a bigger squad doesn't actually deal more dps, it just has more bodies for the boss's
+        // slams/lunges to thin out. Dividing the level's (possibly tuning-scaled) squadCap back out by
+        // squadCapMult recovers the level's own authored cap - the squad size its authored bossHp already
+        // assumes - so only soldiers recruited/tuned past that design size make the boss tankier; a
+        // default-sized squad's fight length is governed purely by the authored per-level baseline.
+        const float BossHpPerExtraSoldier = 15f;
+
+        static float ComputeHp(float authoredHp, int squadCount)
+        {
+            var level = GameManager.I.level;
+            float squadCapMult = Mathf.Max(0.01f, Tuning.Current.squadCapMult);
+            int designCap = Mathf.Max(1, Mathf.RoundToInt(level.squadCap / squadCapMult));
+            int extra = Mathf.Max(0, squadCount - designCap);
+            return authoredHp + extra * BossHpPerExtraSoldier;
+        }
+
+        public void Init(float authoredHp, float walkSpeed)
         {
             Build(3.2f);
+            squadCountAtStart = GameManager.I.Squad != null ? GameManager.I.Squad.Count : 0;
+            float hpValue = ComputeHp(authoredHp, squadCountAtStart);
             // Floor the approach speed so a zero/near-zero level entry can never read as "the boss just
             // stands there" - it should always close the gap at a visibly threatening pace.
             maxHp = hp = hpValue; speed = Mathf.Max(2.2f, walkSpeed); hitRadius = HitRadius; hpTenth = 10;
@@ -140,7 +180,20 @@ namespace OutpostZero
             }
             GameManager.I.Register(this);
             fightStart = Time.time;
-            Debug.Log("[BOSS] fight start hp=" + hpValue);
+            slamCount = 0; lungeCount = 0; fightEndLogged = false;
+            Debug.Log($"[BOSS] fightStart count={squadCountAtStart} hp={hpValue:F0}");
+        }
+
+        /// <summary>Logs the QA-facing fight-end summary exactly once, whether the boss actually died (Die,
+        /// hp clamped to 0) or the squad wiped out from under him first (GameManager.EndRun, hp whatever he
+        /// had left) - the guard flag keeps those two call sites from ever double-logging the same fight.</summary>
+        public void LogFightEnd()
+        {
+            if (fightEndLogged) return;
+            fightEndLogged = true;
+            float duration = Time.time - fightStart;
+            int countEnd = GameManager.I?.Squad != null ? GameManager.I.Squad.Count : 0;
+            Debug.Log($"[BOSS] fightEnd countStart={squadCountAtStart} countEnd={countEnd} hpLeft={Mathf.Max(0, Mathf.CeilToInt(hp))} duration={duration:F2} slams={slamCount} lunges={lungeCount}");
         }
 
         /// <summary>The boss's footprint as a flat circle - used by SquadController to keep the squad from
@@ -201,6 +254,7 @@ namespace OutpostZero
                 slamImpactTimer = -1f;
                 lungeT = -1f;
                 ImpactFx.TelegraphCancel();
+                ImpactFx.GroundTelegraphCancel();
             }
             else if (!hasScreamed)
             {
@@ -241,7 +295,7 @@ namespace OutpostZero
                         // point's blast radius.
                         if (squad.Count > 0)
                         {
-                            int n = ImpactLoss(squad.Count) + squad.CountBodiesNear(impactPoint, ImpactRadius);
+                            int n = Mathf.RoundToInt(ImpactLoss(squad.Count) * (Enraged ? EnrageDamageMult : 1f)) + squad.CountBodiesNear(impactPoint, ImpactRadius);
                             squad.Lose(n, "boss");
                             Effects.Number(sp + Vector3.up * 2.4f, "-" + n, new Color(1f, 0.35f, 0.3f));
                             Effects.Burst(sp + Vector3.up * 1.3f, 14, new Color(1f, 0.42f, 0.33f), 5f);
@@ -254,24 +308,29 @@ namespace OutpostZero
                     lungeT += dt;
                     if (lungeT >= LungeDuration) lungeT = -1f;
                 }
-                // Both attacks share one cadence timer so they land on the same ~1.7s rhythm regardless of
-                // which one just played - a lunge's own animation finishes well inside that window, so the
-                // boss is never caught mid-attack when the timer fires the next one.
+                // Both attacks share one cadence timer so they land on the same rhythm regardless of which
+                // one just played - a lunge's own animation finishes well inside that window, so the boss
+                // is never caught mid-attack when the timer fires the next one.
                 slamCadenceTimer -= dt;
                 if (slamCadenceTimer <= 0f && slamImpactTimer < 0f && lungeT < 0f)
                 {
-                    slamCadenceTimer = SlamCadence;
+                    slamCadenceTimer = Enraged ? SlamCadence * EnrageCadenceMult : SlamCadence;
                     if (slamNext)
                     {
                         slamNext = false;
                         slamImpactTimer = ImpactDelay;
+                        slamCount++;
                         anim?.TriggerOnce("Charged_Ground_Slam", SlamSpeedMultiplier);
                         ImpactFx.TelegraphStart(leftHandBone, rightHandBone, ImpactDelay);
+                        ImpactFx.GroundTelegraphStart(ImpactPoint(p), ImpactRadius, ImpactDelay);
                         AudioManager.I?.Play(Sfx.SlamWindup, 0.85f, Random.Range(0.95f, 1.05f));
                     }
                     else
                     {
-                        slamNext = true;
+                        // Enraged, there's a chance to queue the lunge again instead of alternating strictly
+                        // back to a slam - the second attack lands more often once the boss is low.
+                        slamNext = !(Enraged && Random.value < EnrageExtraLungeChance);
+                        lungeCount++;
                         StartLunge(squad, p.z);
                     }
                 }
@@ -389,6 +448,7 @@ namespace OutpostZero
         protected override void Die()
         {
             Debug.Log("[BOSS] down in " + (Time.time - fightStart).ToString("F2") + "s hpWas=" + maxHp);
+            LogFightEnd();
             ImpactFx.TelegraphCancel();
             Haptics.Success();
             Haptics.Heavy();
