@@ -55,9 +55,9 @@ namespace OutpostZero
                 arriveT += dt;
                 float u = Mathf.Clamp01(arriveT / arriveDuration);
                 float ease = u * u * (3f - 2f * u);
-                var pos = Vector3.Lerp(arriveStart, slot, ease);
-                pos.y = Mathf.Sin(u * Mathf.PI) * 1.6f; // rises then settles into the slot
-                transform.position = pos;
+                var arrivePos = Vector3.Lerp(arriveStart, slot, ease);
+                arrivePos.y = Mathf.Sin(u * Mathf.PI) * 1.6f; // rises then settles into the slot
+                transform.position = arrivePos;
                 // Faces the squad's own heading (+Z) the whole way, never the slot direction - reads as
                 // "falling in" rather than the recruit turning to look at where it's flying.
                 transform.rotation = Quaternion.LookRotation(Vector3.forward);
@@ -71,16 +71,16 @@ namespace OutpostZero
             // which is what keeps a wide steer reading as a cohesive blob rather than a slab of bodies
             // moving as one rigid unit.
             const float CatchUpTime = 0.13f;
-            var pos = transform.position;
-            pos.x = Mathf.SmoothDamp(pos.x, Mathf.Clamp(slot.x, -hw, hw), ref smoothVelX, CatchUpTime);
-            pos.z = Mathf.SmoothDamp(pos.z, slot.z, ref smoothVelZ, CatchUpTime);
+            var slotPos = transform.position;
+            slotPos.x = Mathf.SmoothDamp(slotPos.x, Mathf.Clamp(slot.x, -hw, hw), ref smoothVelX, CatchUpTime);
+            slotPos.z = Mathf.SmoothDamp(slotPos.z, slot.z, ref smoothVelZ, CatchUpTime);
             // The rigged model plays its own Running clip, so the old procedural hop (added on top of every
             // frame's pose) doubled up with the clip's own motion; the primitive fallback has no locomotion
             // animation of its own, so it still gets the bob.
             bool rigged = avatar != null && avatar.IsRigged;
             float bob = moving && !rigged ? Mathf.Abs(Mathf.Sin(Time.time * 10f + bobSeed * 0.3f)) * 0.06f : 0f;
-            pos.y = bob;
-            transform.position = pos;
+            slotPos.y = bob;
+            transform.position = slotPos;
             transform.rotation = Quaternion.Euler(bob * 60f, 0f, lean * 0.65f);
             if (weapon != null) weapon.Tick(dt);
             if (avatar != null) avatar.Tick(moving);
