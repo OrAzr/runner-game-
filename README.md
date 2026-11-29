@@ -26,7 +26,8 @@ Drag left or right to steer. The shield button is Rook's Shield Wall. Tap **Play
 
 ### To do
 - Models for Scout and Heavy (still locked/unimplemented heroes).
-- Scene environment upgrade (ruined building, wrecked car, watchtower, billboard, crashed helicopter; dusk lighting; cracked road; sandbags and fires) is planned but not started, pending Or's approval.
+- Scene environment upgrade (ruined building, wrecked car, watchtower, billboard, crashed helicopter; dusk lighting; cracked road; sandbags and fires) is planned but not started, pending Or's approval. Planned integration point is a new `RoadsideProps.cs` placing the five Meshy props.
+- Last War study ideas, future and not started: boss danger zones, stronger Last-War-style damage-number presentation (basic `-N` popups already exist), shorter levels, and a new camera.
 
 ### Round history (merged)
 - [PR #32](https://github.com/OrAzr/runner-game-/pull/32) "Upright barrels, tighter squad, original audio, level start/win lines" (merged 2026-11-29): Y-up barrels at ~1.9 m, a tighter squad formation, 25 original audio clips with a pooled AudioManager, and a mission-start banner plus victory lines.
@@ -35,6 +36,7 @@ Drag left or right to steer. The shield button is Rook's Shield Wall. Tap **Play
 
 ### Known caveats
 - Headless Linux QA runs in software GL (Mesa llvmpipe), typically ~8-10 fps - not representative of an iPhone.
+- Recent lean QA only ran at 1170x2532; 1080x1920 was not run.
 - Haptics are iOS-only and still untested on a physical device (the typecheck project never defines `UNITY_IOS`, so only the no-op path compiles).
 - Rook's Shield Wall (`Rook.ShieldActive`) blocks all `SquadController.Lose` calls, including boss slam damage.
 - Guns are mounted at the chest with an explicit aim basis (`WeaponMount` + `ArmIk`); they are never parented to a hand bone.
@@ -65,7 +67,8 @@ Drag left or right to steer. The shield button is Rook's Shield Wall. Tap **Play
 - QA runs locally, never on the iOS build. iOS builds are never run locally.
 - Batch fixes into one PR per iOS build.
 - Never commit Unity noise: Packages/manifest.json, ProjectSettings, packages-lock.json, *.meta.
-- Screenshots are reviewed by eye on zoomed crops, not with automated metrics.
+- Screenshots are reviewed by eye on zoomed crops, not with automated metrics. Screenshots go to Or before any game-code PR.
+- Agents must ask before opening a PR, unless Or explicitly requested that PR.
 - Project guidelines live in [AGENTS.md](AGENTS.md).
 
 #### Local QA at phone sizes

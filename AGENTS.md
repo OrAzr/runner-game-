@@ -7,10 +7,27 @@ Guidelines for how Claude Code and the manager/tester work together on Outpost Z
 - The manager/tester (Grok bot) does all builds, QA, screenshots, and visual approval.
 - No Cursor.
 - Screenshots go to Or before any PR is opened.
+- Agents must ask before opening a PR, unless Or explicitly requested that PR.
+
+### Key scripts
+- Gameplay/level: `World/LevelBuilder.cs`, `Squad/SquadController.cs`, `World/WeaponCrate.cs`, `World/RewardBarrel.cs`, `Enemies/Boss.cs`, `Enemies/Zombie.cs`.
+- Core/config: `Core/GameManager.cs`, `Core/LevelConfig.cs`, `Core/Settings.cs`, `Core/Tuning.cs`.
+- Combat: `Combat/AutoShooter.cs`, `Combat/WeaponMount.cs`.
+- Audio/UI: `Audio/AudioManager.cs`, `UI/GameUI.cs`.
+- Editor/import tooling: `Editor/OutpostSceneBuilder.cs` (builds the main scene), `Editor/BarrelModelImport.cs`, `Editor/EnemyModelImport.cs`, `Editor/GiftBoxModelImport.cs`, `Editor/HeroModelImport.cs`, `Editor/SoldierModelImport.cs`, `Editor/WeaponModelImport.cs`, `Editor/IosBuild.cs`.
 
 ### Lean QA
 - Scope QA to the current phase: 1170x2532 only, and only the frames relevant to the change being tested.
 - Full two-size QA (1170x2532 and 1080x1920) only before a PR.
+- The recent round-6 lean QA only ran 1170x2532; 1080x1920 was not run.
+
+### Speed setting
+- Core/Settings.cs holds the player-facing run-speed multiplier: range 0.75x-1.5x, default 1.0,
+  persisted in PlayerPrefs under `outpostzero.speedMult`. It multiplies every authored
+  `LevelConfig.runSpeed` (applied in `SquadController.Update`).
+- Shipped L1 `runSpeed` is 7.56 (~22% faster than the original 6.2); `QaLevel` is unchanged at 6.2.
+- This is a separate store from the in-game TUNE debug panel (`outpostzero.tuning`, see
+  docs/TUNING.md) - Settings.cs never shares a key with Tuning.cs.
 
 ### Keep Claude usage low
 - Sonnet by default.
