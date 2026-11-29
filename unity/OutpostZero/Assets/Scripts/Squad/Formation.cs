@@ -19,7 +19,10 @@ namespace OutpostZero
         // Shoulder-to-shoulder width of the rigged soldier model at its in-game scale - SpacingFor never
         // returns less than this, regardless of what Tuning's squadSpacingMin is set to, so even the
         // tightest 120-soldier pack only lets shoulders slightly overlap rather than interpenetrate.
-        const float BodyWidth = 0.4f;
+        // Scaled down with SoldierAvatar.TargetHeight's Nov 2026 shrink (device feedback: squad read too
+        // big/spread for a "5% of road width" Last War look) - public so SquadController.TouchesBody's
+        // soldier contact radius can't drift apart from the body size this was actually tuned against.
+        public const float BodyWidth = 0.25f;
         const float GoldenAngle = 2.39996323f; // 137.5 degrees, in radians - classic sunflower packing step
         // Minimum clearance straight behind Rook's own back, independent of the pack's radius - without
         // this floor a soldier could land at almost zero depth offset from Rook.
@@ -89,7 +92,9 @@ namespace OutpostZero
         // True sunflower radius for `visible` slots - slot i maps directly onto spiral index i now (no
         // scan-inflation factor needed), so the outermost slot's own radius is exactly spacing*sqrt(visible).
         // Plus a small edge margin. Callers (SquadController.Radius, the boss standoff math, shield wall
-        // width) rely on this staying comfortably under roadHalfWidth at the 120-soldier cap.
-        public static float Radius(int visible, float spacing) => spacing * Mathf.Sqrt(Mathf.Max(1, visible)) + 0.4f;
+        // width) rely on this staying comfortably under roadHalfWidth at the 120-soldier cap. Trailing pad
+        // dropped from 0.4 to 0.15 alongside the smaller BodyWidth/squadSpacingMin so the 120-soldier blob
+        // reads as roughly half the 10m road's width (~56-60% coverage) instead of edge-to-edge.
+        public static float Radius(int visible, float spacing) => spacing * Mathf.Sqrt(Mathf.Max(1, visible)) + 0.15f;
     }
 }

@@ -17,6 +17,7 @@ namespace OutpostZero.EditorTools
             if (!(assetImporter is ModelImporter importer)) return;
             importer.animationType = ModelImporterAnimationType.None;
             importer.materialImportMode = ModelImporterMaterialImportMode.None;
+            importer.bakeAxisConversion = true;
         }
 
         void OnPreprocessTexture()

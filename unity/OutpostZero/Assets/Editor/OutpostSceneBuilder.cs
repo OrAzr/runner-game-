@@ -66,6 +66,9 @@ namespace OutpostZero.EditorTools
                 (Sfx.GateGood, "sfx_gate_good"), (Sfx.GateBad, "sfx_gate_bad"), (Sfx.GateTick, "sfx_gate_tick"), (Sfx.ZombieGroan, "sfx_zombie_groan"),
                 (Sfx.ZombieHit, "sfx_zombie_hit"), (Sfx.SoldierLost, "sfx_soldier_lost"), (Sfx.CrateOpen, "sfx_crate_open"),
                 (Sfx.BossRoar, "sfx_boss_roar"), (Sfx.Victory, "sting_victory"), (Sfx.Defeat, "sting_defeat"), (Sfx.UIClick, "sfx_ui_click"),
+                (Sfx.SquadFireLoop, "sfx_squad_fire_loop"), (Sfx.ZombieDeath, "sfx_zombie_death"), (Sfx.SlamWindup, "sfx_slam_windup"),
+                (Sfx.SlamImpact, "sfx_slam_impact"), (Sfx.BossDeath, "sfx_boss_death"), (Sfx.BarrelHit, "sfx_barrel_hit"),
+                (Sfx.BarrelExplode, "sfx_barrel_explode"), (Sfx.RecruitJoin, "sfx_recruit_join"), (Sfx.RadioBark, "sfx_radio_bark"),
             };
             am.clips.Clear();
             foreach (var (id, file) in table)
@@ -75,6 +78,7 @@ namespace OutpostZero.EditorTools
                 am.clips.Add(new AudioManager.Entry { id = id, clip = clip });
             }
             am.music = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/music_battle_loop.wav");
+            am.bossMusic = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/music_boss_layer.wav");
             // Small SFX: decompress on load for zero latency; music streams.
             foreach (var guid in AssetDatabase.FindAssets("t:AudioClip", new[] { "Assets/Audio" }))
             {

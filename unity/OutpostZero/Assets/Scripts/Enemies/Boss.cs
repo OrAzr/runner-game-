@@ -232,6 +232,8 @@ namespace OutpostZero
                         gm.Shake(0.6f);
                         gm.HitStop(0.05f);
                         Haptics.Heavy();
+                        AudioManager.I?.Play(Sfx.SlamImpact, 1f, Random.Range(0.95f, 1.05f));
+                        AudioManager.I?.Duck(0.5f, 0.6f);
                         GameUI.I?.DamageFlash(0.35f);
                         // The mandatory standoff below guarantees the boss is in range by the time this
                         // timer fires, so the base loss always lands - no squad-root alignment gate to miss
@@ -265,6 +267,7 @@ namespace OutpostZero
                         slamImpactTimer = ImpactDelay;
                         anim?.TriggerOnce("Charged_Ground_Slam", SlamSpeedMultiplier);
                         ImpactFx.TelegraphStart(leftHandBone, rightHandBone, ImpactDelay);
+                        AudioManager.I?.Play(Sfx.SlamWindup, 0.85f, Random.Range(0.95f, 1.05f));
                     }
                     else
                     {
@@ -338,6 +341,8 @@ namespace OutpostZero
                     }
                     gm.Shake(0.3f);
                     Haptics.Medium();
+                    AudioManager.I?.Play(Sfx.SlamImpact, 0.7f, Random.Range(1.05f, 1.15f));
+                    AudioManager.I?.Duck(0.3f, 0.4f);
                 }
                 return Mathf.Lerp(lungeFromZ, lungeToZ, u);
             }
@@ -387,7 +392,8 @@ namespace OutpostZero
             ImpactFx.TelegraphCancel();
             Haptics.Success();
             Haptics.Heavy();
-            AudioManager.I?.Play(Sfx.BossRoar, 0.8f, 1.3f);
+            AudioManager.I?.Play(Sfx.BossDeath, 1f);
+            AudioManager.I?.Duck(0.55f, 1.5f);
             Effects.Burst(transform.position + Vector3.up * 2, 60, new Color(0.62f, 0.82f, 0.29f), 8f);
             Effects.Burst(transform.position + Vector3.up * 2, 30, new Color(1f, 0.38f, 0.19f), 6f);
             // Bigger than a mid-fight slam's impact - reuses the same pooled shockwave/dust/debris/crack

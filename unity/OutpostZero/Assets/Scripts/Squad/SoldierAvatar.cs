@@ -18,9 +18,12 @@ namespace OutpostZero
         // Tuned against RookAvatar's own in-gameplay height (RiggedTargetHeight), not life-size, so soldiers
         // read as clearly smaller than their commander instead of to-scale with him. QA screenshots at 0.825
         // showed the squad reading almost as tall as Rook once camera-distance perspective was factored in
-        // (soldiers sit closer to the camera than he does), swallowing him entirely at big squad sizes -
-        // dropped into the 60-65% band the brief calls for so he reads as the clearly-larger leader.
-        const float HeightRatioToRook = 0.62f;
+        // (soldiers sit closer to the camera than he does), swallowing him entirely at big squad sizes.
+        // Dropped further (0.62 -> 0.40) on device feedback (Nov 2026): even at 60-65% the squad still read
+        // too big and too spread across the road - Last War's own reference reads soldiers at roughly 5% of
+        // road width, packed into a compact blob behind the leader. See Formation.BodyWidth/squadSpacingMin
+        // for the matching spacing/hit-radius shrink.
+        const float HeightRatioToRook = 0.40f;
         // Public so Zombie/Boss can derive their own target heights off the squad's actual scale instead of
         // a separately-tuned number that could drift apart from it (see Zombie.TargetHeight/BossTargetHeight).
         public const float TargetHeight = RookAvatar.RiggedTargetHeight * HeightRatioToRook;
@@ -106,6 +109,10 @@ namespace OutpostZero
             var avatar = new SoldierAvatar { Root = root };
             // Same body-blow-up factor as RookAvatar.BuildRigged, so the squad's rifles read at the same
             // proportions as the hero's instead of as a tiny sliver lost against the inflated rigged body.
+            // This is a fixed multiplier on top of the socket's inherited ancestor scale (root.localScale
+            // above, set from TargetHeight) rather than a replacement for it, so the gun-to-body ratio stays
+            // constant and the rifle shrinks right along with TargetHeight - it never needs to be touched
+            // separately when HeightRatioToRook changes.
             avatar.Weapon = WeaponVisual.Create(socket, false, Vector3.zero, RookAvatar.GameplayScale);
             var anim = go.AddComponent<HeroAnimator>();
             avatar.Anim = anim.Build(animator, "Models/Soldier/soldier") ? anim : null;
@@ -171,6 +178,13 @@ namespace OutpostZero
             Prims.Box(t, new Vector3(0, 0.16f, 0), new Vector3(0.36f, 0.32f, 0.24f), Palette.Gunmetal);
             Prims.Box(t, new Vector3(0, 0.55f, 0), new Vector3(0.42f, 0.5f, 0.3f), Palette.Teal);
             Prims.Part(PrimitiveType.Sphere, t, new Vector3(0, 0.98f, 0), Vector3.one * 0.38f, Prims.Mat(Palette.TealDark));
+            // Rescaled to the same TargetHeight the rigged body targets (measured off these boxes' own
+            // combined bounds, same recipe as BuildRigged) rather than left at this geometry's native ~1.17m -
+            // the fallback must read the same size as the rigged body, not whatever its hand-placed box
+            // coordinates happen to add up to. Measured before the weapon is parented on so the weapon's own
+            // bounds don't skew the body height reading.
+            var bounds = Prims.CombinedBounds(t);
+            if (bounds.HasValue) t.localScale = Vector3.one * (TargetHeight / Mathf.Max(0.01f, bounds.Value.size.y));
             avatar.Weapon = WeaponVisual.Create(t, false, new Vector3(0.18f, 0.62f, 0.18f));
             return avatar;
         }

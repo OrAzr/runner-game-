@@ -29,7 +29,7 @@ namespace OutpostZero
         void Update()
         {
             var gm = GameManager.I;
-            if (gm == null || !gm.IsPlaying) { SetFlame(false); return; }
+            if (gm == null || !gm.IsPlaying) { SetFlame(false); AudioManager.I?.SetSquadFire(0); return; }
             float dt = Time.deltaTime;
             if (Current != WeaponType.AssaultRifle) { PickupTimeLeft -= dt; if (PickupTimeLeft <= 0) Current = WeaponType.AssaultRifle; }
             ApplyLook();
@@ -115,15 +115,19 @@ namespace OutpostZero
         void FireSoldiers(GameManager gm, TuningSettings tune, bool aimBoss, float dt, int totalVisible)
         {
             int soldierCount = Mathf.Max(0, totalVisible - 1);
-            if (soldierCount <= 0) return;
+            if (soldierCount <= 0) { AudioManager.I?.SetSquadFire(0); return; }
             var rifle = WeaponDef.Get(WeaponType.AssaultRifle);
             float damage = rifle.damage * Mathf.Max(0f, tune.damageMult);
             int soldierShooters = Mathf.RoundToInt(soldierCount * Mathf.Clamp01(tune.soldierShootFraction));
+            AudioManager.I?.SetSquadFire(soldierShooters);
             float rate = soldierShooters * Mathf.Max(0f, tune.soldierFireRateMult) * rifle.rate;
             if (tune.maxShotsPerSecond > 0f) rate = Mathf.Min(rate, tune.maxShotsPerSecond);
             soldierShotAcc += rate * dt;
             int shots = Mathf.FloorToInt(soldierShotAcc); soldierShotAcc -= shots;
-            if (shots > 0) AudioManager.I?.Play(rifle.sfx, 0.46f, Random.Range(0.92f, 1.12f), 0.055f);
+            // The squad-fire loop above (SetSquadFire) is the soldiers' actual sound at any real squad
+            // size; this just layers a very infrequent crack on top instead of firing once per volley, which
+            // at a 120-shooter cap would otherwise read as a continuous barrage of overlapping one-shots.
+            if (shots > 0) AudioManager.I?.Play(rifle.sfx, 0.3f, Random.Range(0.92f, 1.12f), 0.5f);
             while (shots-- > 0)
             {
                 Vector3 m = squad.MuzzleOf(Random.Range(1, totalVisible));

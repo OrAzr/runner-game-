@@ -32,13 +32,20 @@ namespace OutpostZero
         /// hitRadius is still expressed as a scale factor off this baseline so it grows in proportion.</summary>
         protected const float BaseHeight = 1.6f;
 
-        /// <summary>Target rigged heights (metres), derived from SoldierAvatar.TargetHeight so they can't
-        /// drift apart from the squad's own scale: zombies read a bit taller than a soldier, the boss about
-        /// 3x a soldier.</summary>
+        /// <summary>Target rigged heights (metres). Originally derived live from SoldierAvatar.TargetHeight
+        /// (zombies a bit taller than a soldier, the boss about 3x) so they couldn't drift apart from the
+        /// squad's own scale - but the Nov 2026 device-feedback pass shrinks SoldierAvatar.TargetHeight on
+        /// its own (squad read too big/spread), and enemies must not shrink along with it. Frozen against
+        /// SoldierHeightBaseline, a snapshot of SoldierAvatar.TargetHeight from before that shrink, so the
+        /// boss/zombies keep reading at their existing in-game size.</summary>
         public const float ZombieHeightRatioToSoldier = 1.07f;
         public const float BossHeightRatioToSoldier = 3.0f;
-        public const float TargetHeight = SoldierAvatar.TargetHeight * ZombieHeightRatioToSoldier; // ~2.44m
-        public const float BossTargetHeight = SoldierAvatar.TargetHeight * BossHeightRatioToSoldier; // ~6.84m
+        // SoldierAvatar.TargetHeight as it was pre-shrink (RookAvatar.RiggedTargetHeight * the old 0.62
+        // HeightRatioToRook) - a frozen snapshot, not a live reference, so enemy height stops tracking the
+        // squad's own size.
+        const float SoldierHeightBaseline = RookAvatar.RiggedTargetHeight * 0.62f;
+        public const float TargetHeight = SoldierHeightBaseline * ZombieHeightRatioToSoldier; // ~2.44m
+        public const float BossTargetHeight = SoldierHeightBaseline * BossHeightRatioToSoldier; // ~6.84m
 
         /// <summary>Hit radius never grows past this even if TargetHeight grows further, so a taller zombie
         /// doesn't start eating damage/contact rolls far beyond its actual silhouette.</summary>
@@ -223,7 +230,7 @@ namespace OutpostZero
         {
             GameManager.I.Kills++;
             Haptics.Kill();
-            AudioManager.I?.Play(Sfx.ZombieHit, 0.72f, Random.Range(0.9f, 1.14f), 0.05f);
+            AudioManager.I?.Play(Sfx.ZombieDeath, 0.72f, Random.Range(0.9f, 1.14f), 0.05f);
             var p = transform.position + Vector3.up;
             Effects.Impact(p, new Color(1f, 0.95f, 0.65f));
             Effects.Burst(p, 22, new Color(0.56f, 0.69f, 0.29f), 5.5f);

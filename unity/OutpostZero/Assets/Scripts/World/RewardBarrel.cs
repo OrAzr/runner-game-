@@ -17,30 +17,38 @@ namespace OutpostZero
         Renderer[] bodyRenderers;
         static readonly MaterialPropertyBlock hitBlock = new MaterialPropertyBlock();
 
-        const float Height = 1.1f, Radius = 0.35f;
+        const float Height = 1.9f, Radius = 0.775f;
 
         public static RewardBarrel Create(Transform parent, BarrelDef def)
         {
             var go = new GameObject("Barrel_" + def.distance); go.transform.SetParent(parent, false);
             go.transform.position = new Vector3(def.x, 0, def.distance);
             var b = go.AddComponent<RewardBarrel>();
-            b.maxHp = b.hp = def.hp; b.recruits = def.recruits; b.hitRadius = 0.7f;
+            b.maxHp = b.hp = def.hp; b.recruits = def.recruits; b.hitRadius = 1.15f;
             b.visual = new GameObject("Visual").transform;
             b.visual.SetParent(go.transform, false);
             b.ApplyModel(b.visual);
+            var finalBounds = Prims.CombinedBounds(b.visual);
+            if (finalBounds.HasValue)
+            {
+                var s = finalBounds.Value.size;
+                bool upright = s.y > s.x && s.y > s.z;
+                Debug.Log($"[BARREL] size={s.x:F2},{s.y:F2},{s.z:F2} upright={upright}");
+            }
             // Big, bright world-space HP number (updates every hit) with the recruit reward sitting just
-            // under it, visible for the barrel's whole life.
-            b.hpLabel = Prims.Label3D(go.transform, Mathf.Max(0, Mathf.CeilToInt(def.hp)).ToString(), new Vector3(0, 1.8f, 0), 0.62f, new Color(1f, 0.93f, 0.25f));
-            b.rewardLabel = Prims.Label3D(go.transform, "+" + def.recruits, new Vector3(0, 1.38f, 0), 0.42f, new Color(0.4f, 1f, 0.42f));
+            // under it, visible above the 1.9m drum for the barrel's whole life.
+            b.hpLabel = Prims.Label3D(go.transform, Mathf.Max(0, Mathf.CeilToInt(def.hp)).ToString(), new Vector3(0, 2.7f, 0), 0.95f, new Color(1f, 0.93f, 0.25f));
+            b.rewardLabel = Prims.Label3D(go.transform, "+" + def.recruits, new Vector3(0, 2.2f, 0), 0.65f, new Color(0.4f, 1f, 0.42f));
             return b;
         }
 
         /// <summary>Visual hook: picks up the Meshy barrel model at Resources/Models/Barrel/barrel if it's
-        /// present, normalizing its scale/position/rotation defensively (the raw FBX is nominally 1.2m tall,
-        /// feet at y=0, but this never trusts that blindly) and wiring a runtime material off the sibling
+        /// present, normalizing its scale/position/rotation defensively (the raw FBX is nominally 1.9m tall,
+        /// feet at y=0, but this never trusts that blindly - Unity's importer may or may not bake the
+        /// authored Y-up orientation into the instance) and wiring a runtime material off the sibling
         /// albedo/normal/metallic-smoothness PNGs. Builds the red/orange placeholder cylinder (steel bands +
         /// hazard stripe) under `root` instead if the model is missing.</summary>
-        const float ModelTargetHeight = 1.2f;
+        const float ModelTargetHeight = 1.9f;
         protected virtual void ApplyModel(Transform root)
         {
             var model = Resources.Load<GameObject>("Models/Barrel/barrel");
@@ -62,11 +70,16 @@ namespace OutpostZero
             if (bounds.HasValue)
             {
                 var size = bounds.Value.size;
-                // Defensive against an FBX that imported lying on its side - a Y-up/-Z-forward export is
-                // sometimes handed to Unity rotated so the barrel's long axis lands on X or Z instead of Y.
-                if (size.y < size.x - 0.05f && size.y < size.z - 0.05f)
+                // Defensive against an FBX that imports lying on its side - a cylinder has two nearly-equal
+                // diameter axes, so this checks whether Y is actually the LONGEST axis (not just "smaller
+                // than both others by some margin", which almost never fires for a round body) and rotates
+                // whichever axis is actually longest onto +Y if it isn't.
+                bool uprightAlready = size.y > size.x && size.y > size.z;
+                if (!uprightAlready)
                 {
-                    go.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+                    go.transform.localRotation = size.z >= size.x
+                        ? Quaternion.Euler(-90f, 0f, 0f)  // long axis on Z -> rotate onto Y
+                        : Quaternion.Euler(0f, 0f, 90f);  // long axis on X -> rotate onto Y
                     bounds = Prims.CombinedBounds(go.transform);
                     size = bounds.Value.size;
                 }
@@ -174,6 +187,7 @@ namespace OutpostZero
             punch = 0.12f;
             if (!fromBullet) return;
             Haptics.ShotHit(); // already rate-limited
+            AudioManager.I?.Play(Sfx.BarrelHit, 0.55f, Random.Range(0.92f, 1.12f), 1f / 18f); // same cap as ShotHit
             if (Time.time >= nextShakeAt) { GameManager.I?.Shake(0.04f); nextShakeAt = Time.time + 0.1f; }
         }
 
@@ -186,6 +200,9 @@ namespace OutpostZero
             squad.Lose(Mathf.Max(2, Mathf.CeilToInt(squad.Count * 0.05f)), "barrel");
             HideAndDestroy();
             Effects.Burst(transform.position + Vector3.up * 0.55f, 16, new Color(0.5f, 0.46f, 0.18f), 4.2f);
+            // A smaller pop than the shot-open explode below - no recruits, no Duck, this is a mild obstacle
+            // not the reward payoff.
+            AudioManager.I?.Play(Sfx.BarrelExplode, 0.42f, Random.Range(1.08f, 1.22f));
         }
 
         protected override void Die()
@@ -196,6 +213,8 @@ namespace OutpostZero
             Effects.Burst(transform.position + Vector3.up * 0.45f, 8, new Color(0.16f, 0.15f, 0.14f), 4f);
             GameManager.I.Shake(0.18f);
             Haptics.Medium();
+            AudioManager.I?.Play(Sfx.BarrelExplode, 0.9f, Random.Range(0.95f, 1.08f));
+            AudioManager.I?.Duck(0.35f, 0.5f);
             GameManager.I.Squad?.AddRecruits(recruits, transform.position + Vector3.up * 0.9f);
         }
 
