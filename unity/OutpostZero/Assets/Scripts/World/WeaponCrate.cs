@@ -10,17 +10,13 @@ namespace OutpostZero
     public class WeaponCrate : Damageable
     {
         WeaponType weapon; float duration; Transform visual; TextMesh hpLabel;
-        Renderer[] bodyRenderers;
         float bobPhase;
-        static readonly MaterialPropertyBlock glowBlock = new MaterialPropertyBlock();
-        static readonly Color GlowColor = new Color(1f, 0.82f, 0.25f);
 
         // Gameplay height for the gift box, independent of the Meshy source's native ~1.86m - same
         // defensive-normalize approach as RewardBarrel.ModelTargetHeight, just a shorter pickup silhouette.
         const float ModelTargetHeight = 1.4f;
         const float SpinSpeed = 90f; // deg/s around Y
         const float BobAmplitude = 0.08f, BobSpeed = 2.2f;
-        const float PulseSpeed = 3f;
 
         public static WeaponCrate Create(Transform parent, CrateDef def, float duration)
         {
@@ -31,7 +27,8 @@ namespace OutpostZero
             c.bobPhase = Random.Range(0f, Mathf.PI * 2f);
             c.visual = new GameObject("Visual").transform; c.visual.SetParent(go.transform, false);
             c.ApplyModel(c.visual);
-            Prims.Label3D(go.transform, WeaponDef.Get(def.weapon).label, new Vector3(0, 1.9f, 0), 0.5f, Palette.Orange);
+            BuildTwinkles(c.visual);
+            Prims.Label3D(go.transform, WeaponDef.Get(def.weapon).label, new Vector3(0, 1.9f, 0), 0.56f, Palette.Orange);
             c.hpLabel = Prims.Label3D(go.transform, Mathf.CeilToInt(def.hp).ToString(), new Vector3(0, 2.45f, 0), 0.5f, Color.white);
             return c;
         }
@@ -73,7 +70,6 @@ namespace OutpostZero
             }
 
             var mat = ModelMaterial();
-            bodyRenderers = renderers;
             for (int i = 0; i < renderers.Length; i++) renderers[i].sharedMaterial = mat;
             return true;
         }
@@ -99,7 +95,6 @@ namespace OutpostZero
                 modelMat.EnableKeyword("_METALLICGLOSSMAP");
                 modelMat.SetFloat("_Metallic", 1f); // sample the map's own channel instead of tinting it down
             }
-            modelMat.EnableKeyword("_EMISSION"); // base color stays black; the per-instance glow pulse below drives it
             modelMat.enableInstancing = true;
             return modelMat;
         }
@@ -108,14 +103,58 @@ namespace OutpostZero
         {
             var bodyMatLocal = Prims.Mat(new Color(0.1f, 0.44f, 0.46f), true);  // teal
             var trimMatLocal = Prims.Mat(new Color(0.95f, 0.78f, 0.25f), true); // gold
-            trimMatLocal.EnableKeyword("_EMISSION");
 
             float h = ModelTargetHeight;
             Prims.Part(PrimitiveType.Cube, root, new Vector3(0, h * 0.5f, 0), new Vector3(h * 0.86f, h, h * 0.86f), bodyMatLocal);
-            var ribbonX = Prims.Part(PrimitiveType.Cube, root, new Vector3(0, h * 0.5f, 0), new Vector3(h * 0.94f, h * 0.16f, h * 0.22f), trimMatLocal);
-            var ribbonZ = Prims.Part(PrimitiveType.Cube, root, new Vector3(0, h * 0.5f, 0), new Vector3(h * 0.22f, h * 0.16f, h * 0.94f), trimMatLocal);
-            var bow = Prims.Part(PrimitiveType.Cube, root, new Vector3(0, h + 0.08f, 0), new Vector3(h * 0.24f, h * 0.16f, h * 0.24f), trimMatLocal);
-            bodyRenderers = new[] { ribbonX.GetComponent<Renderer>(), ribbonZ.GetComponent<Renderer>(), bow.GetComponent<Renderer>() };
+            Prims.Part(PrimitiveType.Cube, root, new Vector3(0, h * 0.5f, 0), new Vector3(h * 0.94f, h * 0.16f, h * 0.22f), trimMatLocal);
+            Prims.Part(PrimitiveType.Cube, root, new Vector3(0, h * 0.5f, 0), new Vector3(h * 0.22f, h * 0.16f, h * 0.94f), trimMatLocal);
+            Prims.Part(PrimitiveType.Cube, root, new Vector3(0, h + 0.08f, 0), new Vector3(h * 0.24f, h * 0.16f, h * 0.24f), trimMatLocal);
+        }
+
+        static Material twinkleMat;
+        static Material TwinkleMaterial()
+        {
+            if (twinkleMat != null) return twinkleMat;
+            var baseMat = Prims.SharedAdditive();
+            twinkleMat = baseMat != null ? new Material(baseMat) : Prims.Unlit(new Color(1f, 0.85f, 0.4f));
+            Prims.SetAnyTexture(twinkleMat, Prims.SoftCircle());
+            return twinkleMat;
+        }
+
+        /// <summary>Tiny additive gold/white sparkle points scattered in a box around the crate - each
+        /// particle's own alpha ramps up then back down over its short lifetime, so individually they blink
+        /// on and off rather than reading as one steady glow shell.</summary>
+        static void BuildTwinkles(Transform root)
+        {
+            var go = new GameObject("Twinkles");
+            go.transform.SetParent(root, false);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.loop = true;
+            main.prewarm = false;
+            main.playOnAwake = false;
+            main.duration = 1f;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.3f, 0.6f);
+            main.startSpeed = 0f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.025f, 0.06f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.82f, 0.3f), Color.white);
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            main.maxParticles = 12;
+            var em = ps.emission; em.rateOverTime = 4f;
+            var shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(ModelTargetHeight * 0.9f, ModelTargetHeight * 0.9f, ModelTargetHeight * 0.9f);
+            var col = ps.colorOverLifetime;
+            col.enabled = true;
+            var g = new Gradient();
+            g.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.35f), new GradientAlphaKey(0f, 1f) });
+            col.color = g;
+            Effects.PrepareRenderer(go.GetComponent<ParticleSystemRenderer>(), TwinkleMaterial());
+            ps.Play(true);
         }
 
         void Update()
@@ -125,14 +164,6 @@ namespace OutpostZero
 
             visual.Rotate(0, SpinSpeed * dt, 0, Space.Self);
             visual.localPosition = new Vector3(0, Mathf.Sin(Time.time * BobSpeed + bobPhase) * BobAmplitude, 0);
-
-            if (bodyRenderers != null)
-            {
-                float pulse = Mathf.Lerp(0.2f, 1f, 0.5f + 0.5f * Mathf.Sin(Time.time * PulseSpeed + bobPhase));
-                glowBlock.Clear();
-                glowBlock.SetColor("_EmissionColor", GlowColor * pulse);
-                for (int i = 0; i < bodyRenderers.Length; i++) bodyRenderers[i].SetPropertyBlock(glowBlock);
-            }
         }
 
         protected override void OnHit(bool fromBullet, float amount) { hpLabel.text = Mathf.Max(0, Mathf.CeilToInt(hp)).ToString(); }
