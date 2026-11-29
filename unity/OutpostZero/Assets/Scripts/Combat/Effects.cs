@@ -119,7 +119,7 @@ namespace OutpostZero
         public static void Explosion(Vector3 pos)
         {
             Fireball(pos);
-            SmokePuff(pos + Vector3.up * 0.3f);
+            QueueSmoke(pos - Vector3.up * 0.15f); // sits a touch lower than the fireball's center
             Burst(pos, 22, new Color(1f, 0.55f, 0.12f), 6f);
             Burst(pos, 14, new Color(1f, 0.85f, 0.45f), 4.5f);
             ImpactFx.Shockwave(new Vector3(pos.x, 0f, pos.z), ExplosionRingStart, ExplosionRingEnd, ExplosionRingDuration);
@@ -130,16 +130,31 @@ namespace OutpostZero
         // (FireballDuration) never collides with MuzzleFlash's hardcoded 0.06s flashLife.
         const int FireballCount = 3;
         const float FireballDuration = 0.4f, FireballStartScale = 1.8f, FireballPeakScale = 4.6f;
-        const float FireballFadeStart = 0.4f; // fraction of FireballDuration spent fully bright before fading
+        const float FireballBrightHold = 0.25f; // seconds spent at full white-yellow brightness before fading
+        static readonly Color FireballCoreStart = new Color(1.5f, 1.3f, 0.7f, 1f); // HDR-ish white-yellow core
+        static readonly Color FireballCoreEnd = new Color(1f, 0.55f, 0.12f, 1f); // settles into the shell's orange
+        static readonly Color FireballOuterColor = new Color(1f, 0.45f, 0.08f, 1f);
         static Transform[] fireballT, fireballInner, fireballOuter;
         static Renderer[] fireballInnerR, fireballOuterR;
         static float[] fireballLife;
         static int fireballCursor;
+        static Material fireballMat;
+
+        /// <summary>Own clone of PMat() (not the shared instance) so its render queue can sit above the
+        /// smoke puff's without bumping every other additive effect that shares PMat().</summary>
+        static Material FireballMat()
+        {
+            if (fireballMat != null) return fireballMat;
+            var baseMat = PMat();
+            fireballMat = baseMat != null ? new Material(baseMat) : null;
+            if (fireballMat != null) fireballMat.renderQueue = 3001;
+            return fireballMat;
+        }
 
         static void EnsureFireballs()
         {
             if (fireballT != null) return;
-            var mat = PMat();
+            var mat = FireballMat();
             fireballT = new Transform[FireballCount];
             fireballInner = new Transform[FireballCount]; fireballOuter = new Transform[FireballCount];
             fireballInnerR = new Renderer[FireballCount]; fireballOuterR = new Renderer[FireballCount];
@@ -186,33 +201,45 @@ namespace OutpostZero
                 if (fireballLife[i] <= 0f) continue;
                 fireballLife[i] -= dt;
                 if (fireballLife[i] <= 0f) { fireballT[i].gameObject.SetActive(false); continue; }
-                float u = 1f - Mathf.Clamp01(fireballLife[i] / FireballDuration); // 0 at spawn -> 1 at death
+                float elapsed = FireballDuration - fireballLife[i]; // 0 at spawn -> FireballDuration at death
+                float u = Mathf.Clamp01(elapsed / FireballDuration);
                 float grow = 1f - (1f - u) * (1f - u); // ease-out: fast expansion, slowing near the end
                 float scale = Mathf.Lerp(FireballStartScale, FireballPeakScale, grow);
                 fireballOuter[i].localScale = Vector3.one * scale;
                 fireballInner[i].localScale = Vector3.one * scale * 0.5f;
-                float alpha = u < FireballFadeStart ? 1f : 1f - (u - FireballFadeStart) / (1f - FireballFadeStart);
+                // Full brightness through FireballBrightHold (the flash), then fades for the remainder.
+                float alpha = elapsed < FireballBrightHold ? 1f : 1f - (elapsed - FireballBrightHold) / (FireballDuration - FireballBrightHold);
+                // Core cools from white-yellow to orange over the same bright-hold window.
+                float colorT = Mathf.Clamp01(elapsed / FireballBrightHold);
                 block.Clear();
-                var outerC = new Color(1f, 0.45f, 0.08f, alpha);
+                var outerC = FireballOuterColor; outerC.a = alpha;
                 block.SetColor("_Color", outerC); block.SetColor("_TintColor", outerC); block.SetColor("_BaseColor", outerC);
                 fireballOuterR[i].SetPropertyBlock(block);
                 block.Clear();
-                var innerC = new Color(1f, 0.92f, 0.55f, alpha);
+                var innerC = Color.Lerp(FireballCoreStart, FireballCoreEnd, colorT); innerC.a = alpha;
                 block.SetColor("_Color", innerC); block.SetColor("_TintColor", innerC); block.SetColor("_BaseColor", innerC);
                 fireballInnerR[i].SetPropertyBlock(block);
             }
         }
 
-        // ---------------- dark smoke puff (barrel explosion's billow, non-additive) ----------------
+        // ---------------- dark-grey smoke puff (barrel explosion's billow, non-additive) ----------------
+        // Stays small, dim and behind the fireball (lower render queue, sub-0.8 particle size, peak alpha
+        // well under 1) so it reads as a billow trailing the flash instead of a hole punched through it.
         static ParticleSystem smokePuffPs;
         static Material smokePuffMat;
+        static Vector3[] pendingSmokePos;
+        static float[] pendingSmokeTimer;
+        static int pendingSmokeCursor;
+        const int PendingSmokeSlots = 4;
+        const float SmokeEmitDelay = 0.25f; // waits for the fireball's bright-yellow peak before billowing in
 
         static Material SmokePuffMat()
         {
             if (smokePuffMat != null) return smokePuffMat;
             var baseMat = Prims.SharedAlphaBlend();
-            smokePuffMat = baseMat != null ? new Material(baseMat) : Prims.Mat(new Color(0.16f, 0.15f, 0.14f, 0.85f), true);
-            Prims.SetAnyTexture(smokePuffMat, Prims.FlameTexture());
+            smokePuffMat = baseMat != null ? new Material(baseMat) : Prims.Mat(new Color(0.4f, 0.38f, 0.36f, 0.5f), true);
+            Prims.SetAnyTexture(smokePuffMat, Prims.SoftCircle());
+            smokePuffMat.renderQueue = 2999; // below FireballMat's 3001 so the flash draws on top
             return smokePuffMat;
         }
 
@@ -224,22 +251,21 @@ namespace OutpostZero
             smokePuffPs.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             var main = smokePuffPs.main;
             main.startLifetime = 0.9f; main.startSpeed = 0f;
-            main.startSize = new ParticleSystem.MinMaxCurve(1.6f, 2.8f);
-            main.startColor = new Color(0.16f, 0.15f, 0.14f, 0.85f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.7f, 1.3f);
+            main.startColor = new Color(0.42f, 0.4f, 0.38f, 1f);
             main.gravityModifier = -0.22f;
-            main.maxParticles = 30; main.simulationSpace = ParticleSystemSimulationSpace.World; main.playOnAwake = false;
+            main.maxParticles = 24; main.simulationSpace = ParticleSystemSimulationSpace.World; main.playOnAwake = false;
             var em = smokePuffPs.emission; em.rateOverTime = 0;
             var shape = smokePuffPs.shape; shape.enabled = true; shape.shapeType = ParticleSystemShapeType.Sphere; shape.radius = 0.4f;
             var col = smokePuffPs.colorOverLifetime;
             col.enabled = true;
             var g = new Gradient();
             g.SetKeys(
-                new[] { new GradientColorKey(new Color(0.22f, 0.21f, 0.2f), 0f), new GradientColorKey(new Color(0.08f, 0.07f, 0.07f), 1f) },
-                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.85f, 0.2f), new GradientAlphaKey(0f, 1f) });
+                new[] { new GradientColorKey(new Color(0.45f, 0.43f, 0.4f), 0f), new GradientColorKey(new Color(0.37f, 0.35f, 0.33f), 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.5f, 0.15f), new GradientAlphaKey(0.45f, 0.7f), new GradientAlphaKey(0f, 1f) });
             col.color = g;
             var rend = go.GetComponent<ParticleSystemRenderer>();
             PrepareRenderer(rend, SmokePuffMat());
-            rend.maxParticleSize = 2.5f;
             return smokePuffPs;
         }
 
@@ -248,11 +274,36 @@ namespace OutpostZero
             var ps = SmokePuffPs();
             if (!ps.isPlaying) ps.Play(true);
             var ep = new ParticleSystem.EmitParams { position = pos, applyShapeToPosition = true };
-            for (int i = 0; i < 10; i++)
+            for (int i = 0; i < 6; i++)
             {
                 ep.velocity = new Vector3(Random.Range(-0.6f, 0.6f), Random.Range(1.2f, 2.3f), Random.Range(-0.6f, 0.6f));
-                ep.startSize = Random.Range(1.6f, 2.8f);
+                ep.startSize = Random.Range(0.7f, 1.3f);
                 ps.Emit(ep, 1);
+            }
+        }
+
+        /// <summary>Defers the smoke emit by SmokeEmitDelay so it only billows in once the fireball flash
+        /// has peaked, instead of punching a dark hole through the flash at spawn.</summary>
+        static void QueueSmoke(Vector3 pos)
+        {
+            if (pendingSmokePos == null)
+            {
+                pendingSmokePos = new Vector3[PendingSmokeSlots];
+                pendingSmokeTimer = new float[PendingSmokeSlots];
+            }
+            int i = pendingSmokeCursor; pendingSmokeCursor = (pendingSmokeCursor + 1) % PendingSmokeSlots;
+            pendingSmokePos[i] = pos;
+            pendingSmokeTimer[i] = SmokeEmitDelay;
+        }
+
+        static void TickPendingSmoke(float dt)
+        {
+            if (pendingSmokePos == null) return;
+            for (int i = 0; i < pendingSmokeTimer.Length; i++)
+            {
+                if (pendingSmokeTimer[i] <= 0f) continue;
+                pendingSmokeTimer[i] -= dt;
+                if (pendingSmokeTimer[i] <= 0f) SmokePuff(pendingSmokePos[i]);
             }
         }
 
@@ -351,6 +402,7 @@ namespace OutpostZero
                 }
             }
             TickFireballs(dt);
+            TickPendingSmoke(dt);
         }
 
         public static FlameStream CreateFlame(Transform parent)
