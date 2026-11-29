@@ -54,10 +54,20 @@ namespace OutpostZero
         protected virtual string ResourcePath => "Models/Zombie/zombie";
         protected virtual bool IsBossModel => false;
 
+        // Charging packs need to already be at full running speed/size by the time they're visible - raised
+        // well past the old 30m default so they close the gap, in the Running clip, long before they enter
+        // view instead of popping from a slow idle Walking gait into Running right as the player sees them.
+        const float ChargingAggroRange = 90f;
+
         public static Zombie Create(Transform parent, Vector3 pos, float hp, float scale = 1f, float speed = 1.6f)
         {
             var go = new GameObject("Zombie"); go.transform.SetParent(parent, false); go.transform.position = pos;
-            var z = go.AddComponent<Zombie>(); z.Build(scale); z.maxHp = z.hp = hp; z.moveSpeed = speed; return z;
+            var z = go.AddComponent<Zombie>();
+            z.moveSpeed = speed;
+            if (speed >= 2.4f) z.aggroRange = ChargingAggroRange;
+            z.Build(scale);
+            z.maxHp = z.hp = hp;
+            return z;
         }
 
         protected void Build(float scale)
@@ -74,8 +84,11 @@ namespace OutpostZero
             // it around in Update, which read as a visible snap-turn right as it started moving.
             transform.rotation = Quaternion.LookRotation(anim != null ? Vector3.back : Vector3.forward);
             // Idle shamble in place (no root motion baked into the clip either way) so it reads as alive
-            // rather than standing in a frozen bind pose before it's close enough to aggro.
-            anim?.Play("Walking", true, animStartTime, 0.4f);
+            // rather than standing in a frozen bind pose before it's close enough to aggro. A charging
+            // zombie (moveSpeed already set by Create, before this runs) starts in Running at full speed
+            // from spawn instead - it should never be seen taking a slow idle Walking pose that then has to
+            // visibly snap to Running once it aggros.
+            anim?.Play(moveSpeed >= 2.4f ? "Running" : "Walking", true, animStartTime, 1f);
         }
 
         bool BuildRigged()

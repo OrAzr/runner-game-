@@ -77,7 +77,10 @@ namespace OutpostZero
         {
             if (!graph.IsValid() || Time.time < lockUntil) return;
             int idx = FindIndex(contains);
-            if (idx < 0 || idx == activeIndex) return;
+            if (idx < 0) return;
+            // Already the active clip: still pick up a new speed (e.g. a zombie's gait speeding up once it
+            // aggros) instead of silently ignoring it just because the clip itself didn't change.
+            if (idx == activeIndex) { rate[idx] = speedMultiplier; return; }
             activeIndex = idx; loopFlag[idx] = loop; localTime[idx] = startTime; rate[idx] = speedMultiplier;
         }
 

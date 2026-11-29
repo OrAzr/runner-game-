@@ -4,13 +4,12 @@ namespace OutpostZero
 {
     /// <summary>Shootable reward barrel (Last War style): extends Damageable so bullet hits and flame ticks
     /// already land on it via Projectile/AutoShooter the same way they do on a WeaponCrate or Zombie. Shot
-    /// open, it pops `recruits` soldiers into the squad with a short flight-in arc. Left standing, running
-    /// into it costs a few soldiers instead.</summary>
+    /// open, it blows up (killing nearby zombies) for the squad's benefit as an obstacle-clearer. Left
+    /// standing, running into it costs a few soldiers instead.</summary>
     public class RewardBarrel : Damageable
     {
-        int recruits;
         Transform visual;
-        TextMesh hpLabel, rewardLabel;
+        TextMesh hpLabel;
         bool resolved; // true once exploded (granted recruits) or bumped (contact penalty) - either way, inert
         float punch;
         float nextShakeAt;
@@ -24,7 +23,7 @@ namespace OutpostZero
             var go = new GameObject("Barrel_" + def.distance); go.transform.SetParent(parent, false);
             go.transform.position = new Vector3(def.x, 0, def.distance);
             var b = go.AddComponent<RewardBarrel>();
-            b.maxHp = b.hp = def.hp; b.recruits = def.recruits; b.hitRadius = 1.15f;
+            b.maxHp = b.hp = def.hp; b.hitRadius = 1.15f;
             b.visual = new GameObject("Visual").transform;
             b.visual.SetParent(go.transform, false);
             b.ApplyModel(b.visual);
@@ -35,10 +34,9 @@ namespace OutpostZero
                 bool upright = s.y > s.x && s.y > s.z;
                 Debug.Log($"[BARREL] size={s.x:F2},{s.y:F2},{s.z:F2} upright={upright}");
             }
-            // Big, bright world-space HP number (updates every hit) with the recruit reward sitting just
-            // under it, visible above the 1.9m drum for the barrel's whole life.
+            // Big, bright world-space HP number (updates every hit), visible above the 1.9m drum for the
+            // barrel's whole life.
             b.hpLabel = Prims.Label3D(go.transform, Mathf.Max(0, Mathf.CeilToInt(def.hp)).ToString(), new Vector3(0, 2.7f, 0), 0.95f, new Color(1f, 0.93f, 0.25f));
-            b.rewardLabel = Prims.Label3D(go.transform, "+" + def.recruits, new Vector3(0, 2.2f, 0), 0.65f, new Color(0.4f, 1f, 0.42f));
             return b;
         }
 
@@ -230,7 +228,6 @@ namespace OutpostZero
             // boom than one clip alone instead of needing a dedicated "big explosion" SFX asset.
             AudioManager.I?.Play(Sfx.BarrelExplode, 0.5f, Random.Range(0.76f, 0.86f));
             AudioManager.I?.Duck(0.35f, 0.5f);
-            GameManager.I.Squad?.AddRecruits(recruits, pos + Vector3.up * 0.9f);
             Debug.Log($"[BARREL] explode zombiesKilled={zombiesKilled} radius={ExplosionRadius:F1}");
         }
 
@@ -257,7 +254,6 @@ namespace OutpostZero
         {
             visual.gameObject.SetActive(false);
             hpLabel.gameObject.SetActive(false);
-            rewardLabel.gameObject.SetActive(false);
             Destroy(gameObject);
         }
     }

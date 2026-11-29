@@ -75,7 +75,7 @@ namespace OutpostZero
         // miss entirely if the boss/squad were slightly misaligned. This always lands the base loss once an
         // impact fires (the mandatory standoff below guarantees the squad is in range by then) and only
         // gates the bonus radius-based loss on actual soldier/Rook positions.
-        const float ImpactDamageFraction = 0.12f; // ~12%, within the 8-15% band
+        const float ImpactDamageFraction = 0.08f; // ~8% - lunges now actually land (TickLunge fix), so back off further from 0.12 to hit the 50-70% loss target
         const int ImpactMinLossSmallSquad = 2;
         const int ImpactMinLossNormal = 3;
         const int SmallSquadThreshold = 15;
@@ -205,19 +205,12 @@ namespace OutpostZero
             radius = hitRadius;
         }
 
-        /// <summary>Ground point for the slam's impact VFX: a hand bone projected to the ground, falling
-        /// back to a point in front of the boss if the rigged body (and its bones) never loaded.</summary>
-        Vector3 ImpactPoint(Vector3 bossPos)
-        {
-            Transform hand = rightHandBone != null ? rightHandBone : leftHandBone;
-            if (hand != null)
-            {
-                var hp = hand.position;
-                hp.y = 0f;
-                return hp;
-            }
-            return bossPos + transform.forward * 2.5f;
-        }
+        /// <summary>Ground point for the slam/lunge impact VFX and damage/telegraph center: the squad's own
+        /// front-center (FrontZ, squad x), not a hand bone - a tall boss's hand bone can land several metres
+        /// out in front of the squad, which read as the blast visibly missing everyone. The fist glow
+        /// telegraph (ImpactFx.TelegraphStart) still lights up the hand bones directly, so the wind-up itself
+        /// stays readable.</summary>
+        static Vector3 SquadImpactPoint(SquadController squad, Vector3 squadPos) => new Vector3(squadPos.x, 0f, squad.FrontZ);
 
         protected override void Update()
         {
@@ -241,20 +234,24 @@ namespace OutpostZero
             // damage checks against wherever the squad currently is.
 
             bool inRange = (p.z - squad.FrontZ) <= StandoffZ;
+            bool attackInFlight = slamImpactTimer >= 0f || lungeT >= 0f;
             if (!inRange)
             {
                 p.z -= speed * dt;
                 // Never let a big dt (slow frame) overshoot past the standoff and onto the squad's footprint.
                 p.z = Mathf.Max(p.z, squad.FrontZ + StandoffZ);
                 float mult = Mathf.Clamp(speed / WalkClipSpeed, MinWalkMultiplier, MaxWalkMultiplier);
-                anim?.Play("Walking", true, 0f, mult);
-                // Re-closing the gap resets the cadence/impact so catching back up doesn't immediately pay
-                // off an attack that was already interrupted mid-windup.
-                slamCadenceTimer = 0f;
-                slamImpactTimer = -1f;
-                lungeT = -1f;
-                ImpactFx.TelegraphCancel();
-                ImpactFx.GroundTelegraphCancel();
+                anim?.Play("Walking", true, 0f, mult); // no-op while a slam/lunge TriggerOnce is still locked
+                // Only reset the cadence/telegraphs when nothing is actually committed - the squad stepping
+                // back and forth across StandoffZ must not cancel a slam/lunge already in flight, it should
+                // only hold off a brand-new one from starting until back in range (gated in the final else
+                // below). The boss keeps closing the gap above while any in-flight attack resolves below.
+                if (!attackInFlight)
+                {
+                    slamCadenceTimer = 0f;
+                    ImpactFx.TelegraphCancel();
+                    ImpactFx.GroundTelegraphCancel();
+                }
             }
             else if (!hasScreamed)
             {
@@ -272,45 +269,10 @@ namespace OutpostZero
             }
             else
             {
-                if (slamImpactTimer >= 0f)
-                {
-                    slamImpactTimer -= dt;
-                    if (slamImpactTimer <= 0f)
-                    {
-                        slamImpactTimer = -1f;
-                        Vector3 impactPoint = ImpactPoint(p);
-                        ImpactFx.Shockwave(impactPoint);
-                        ImpactFx.Dust(impactPoint);
-                        ImpactFx.Debris(impactPoint);
-                        ImpactFx.CrackDecal(impactPoint);
-                        gm.Shake(0.6f);
-                        gm.HitStop(0.05f);
-                        Haptics.Heavy();
-                        AudioManager.I?.Play(Sfx.SlamImpact, 1f, Random.Range(0.95f, 1.05f));
-                        AudioManager.I?.Duck(0.5f, 0.6f);
-                        GameUI.I?.DamageFlash(0.35f);
-                        // The mandatory standoff below guarantees the boss is in range by the time this
-                        // timer fires, so the base loss always lands - no squad-root alignment gate to miss
-                        // on. Extra loss only comes from soldiers/Rook actually standing inside the impact
-                        // point's blast radius.
-                        if (squad.Count > 0)
-                        {
-                            int n = Mathf.RoundToInt(ImpactLoss(squad.Count) * (Enraged ? EnrageDamageMult : 1f)) + squad.CountBodiesNear(impactPoint, ImpactRadius);
-                            squad.Lose(n, "boss");
-                            Effects.Number(sp + Vector3.up * 2.4f, "-" + n, new Color(1f, 0.35f, 0.3f));
-                            Effects.Burst(sp + Vector3.up * 1.3f, 14, new Color(1f, 0.42f, 0.33f), 5f);
-                        }
-                    }
-                }
-                if (lungeT >= 0f)
-                {
-                    p.z = TickLunge(gm, squad, sp, p);
-                    lungeT += dt;
-                    if (lungeT >= LungeDuration) lungeT = -1f;
-                }
                 // Both attacks share one cadence timer so they land on the same rhythm regardless of which
                 // one just played - a lunge's own animation finishes well inside that window, so the boss
-                // is never caught mid-attack when the timer fires the next one.
+                // is never caught mid-attack when the timer fires the next one. Only reached while in range,
+                // so a brand-new slam/lunge can never start until the boss is actually back at standoff.
                 slamCadenceTimer -= dt;
                 if (slamCadenceTimer <= 0f && slamImpactTimer < 0f && lungeT < 0f)
                 {
@@ -322,7 +284,7 @@ namespace OutpostZero
                         slamCount++;
                         anim?.TriggerOnce("Charged_Ground_Slam", SlamSpeedMultiplier);
                         ImpactFx.TelegraphStart(leftHandBone, rightHandBone, ImpactDelay);
-                        ImpactFx.GroundTelegraphStart(ImpactPoint(p), ImpactRadius, ImpactDelay);
+                        ImpactFx.GroundTelegraphStart(SquadImpactPoint(squad, sp), ImpactRadius, ImpactDelay);
                         AudioManager.I?.Play(Sfx.SlamWindup, 0.85f, Random.Range(0.95f, 1.05f));
                     }
                     else
@@ -334,6 +296,41 @@ namespace OutpostZero
                         StartLunge(squad, p.z);
                     }
                 }
+            }
+            // Resolved every frame regardless of inRange - once a slam/lunge is committed, the gap flickering
+            // back out past StandoffZ must not cancel it (see the !inRange branch above).
+            if (slamImpactTimer >= 0f)
+            {
+                slamImpactTimer -= dt;
+                if (slamImpactTimer <= 0f)
+                {
+                    slamImpactTimer = -1f;
+                    Vector3 impactPoint = SquadImpactPoint(squad, sp);
+                    ImpactFx.Shockwave(impactPoint);
+                    ImpactFx.Dust(impactPoint);
+                    ImpactFx.Debris(impactPoint);
+                    ImpactFx.CrackDecal(impactPoint);
+                    gm.Shake(0.6f);
+                    gm.HitStop(0.05f);
+                    Haptics.Heavy();
+                    AudioManager.I?.Play(Sfx.SlamImpact, 1f, Random.Range(0.95f, 1.05f));
+                    AudioManager.I?.Duck(0.5f, 0.6f);
+                    GameUI.I?.DamageFlash(0.35f);
+                    if (squad.Count > 0)
+                    {
+                        int n = Mathf.RoundToInt(ImpactLoss(squad.Count) * (Enraged ? EnrageDamageMult : 1f));
+                        squad.Lose(n, "boss");
+                        Effects.Number(sp + Vector3.up * 2.4f, "-" + n, new Color(1f, 0.35f, 0.3f));
+                        Effects.Burst(sp + Vector3.up * 1.3f, 14, new Color(1f, 0.42f, 0.33f), 5f);
+                        Debug.Log($"[BOSS] slam n={n} count={squad.Count} dist={(p.z - squad.FrontZ):F2}");
+                    }
+                }
+            }
+            if (lungeT >= 0f)
+            {
+                p.z = TickLunge(gm, squad, sp, p);
+                lungeT += dt;
+                if (lungeT >= LungeDuration) lungeT = -1f;
             }
             EnforceStandoff(squad, ref p);
             transform.position = p;
@@ -380,29 +377,31 @@ namespace OutpostZero
         {
             float outEnd = LungeTelegraph + LungeStepOut;
             if (lungeT < LungeTelegraph) return lungeFromZ;
+            // Checked before the branch below (and independent of it) so a large dt that jumps lungeT
+            // straight past outEnd still lands the hit instead of skipping the step-out frame that used
+            // to be the only place this fired.
+            if (!lungeHit && lungeT >= outEnd)
+            {
+                lungeHit = true;
+                // Same base-loss formula as the slam - the lunge steps in to LungeMinGap (closer than
+                // the slam's standoff), so it should never land fewer kills than the slam does.
+                if (squad.Count > 0)
+                {
+                    int n = ImpactLoss(squad.Count);
+                    squad.Lose(n, "boss");
+                    Effects.Number(sp + Vector3.up * 2.2f, "-" + n, new Color(1f, 0.5f, 0.3f));
+                    Effects.Burst(sp + Vector3.up * 1.1f, 8, new Color(1f, 0.5f, 0.35f), 4f);
+                    Debug.Log($"[BOSS] lunge n={n} count={squad.Count} dist={(bossPos.z - squad.FrontZ):F2}");
+                }
+                gm.Shake(0.3f);
+                Haptics.Medium();
+                AudioManager.I?.Play(Sfx.SlamImpact, 0.7f, Random.Range(1.05f, 1.15f));
+                AudioManager.I?.Duck(0.3f, 0.4f);
+            }
             if (lungeT < outEnd)
             {
                 float u = Mathf.Clamp01((lungeT - LungeTelegraph) / LungeStepOut);
                 anim?.Play("Running", true, 0f, LungeRunSpeedMultiplier);
-                if (!lungeHit && u >= 1f)
-                {
-                    lungeHit = true;
-                    // Same guaranteed-base-plus-radius-bonus formula as the slam - the lunge steps in to
-                    // LungeMinGap (closer than the slam's standoff), so it should never land fewer kills
-                    // than the slam does.
-                    if (squad.Count > 0)
-                    {
-                        Vector3 impactPoint = ImpactPoint(bossPos);
-                        int n = ImpactLoss(squad.Count) + squad.CountBodiesNear(impactPoint, ImpactRadius);
-                        squad.Lose(n, "boss");
-                        Effects.Number(sp + Vector3.up * 2.2f, "-" + n, new Color(1f, 0.5f, 0.3f));
-                        Effects.Burst(sp + Vector3.up * 1.1f, 8, new Color(1f, 0.5f, 0.35f), 4f);
-                    }
-                    gm.Shake(0.3f);
-                    Haptics.Medium();
-                    AudioManager.I?.Play(Sfx.SlamImpact, 0.7f, Random.Range(1.05f, 1.15f));
-                    AudioManager.I?.Duck(0.3f, 0.4f);
-                }
                 return Mathf.Lerp(lungeFromZ, lungeToZ, u);
             }
             float back = Mathf.Clamp01((lungeT - outEnd) / LungeStepBack);

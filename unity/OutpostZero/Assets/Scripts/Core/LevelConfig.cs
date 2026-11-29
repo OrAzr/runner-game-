@@ -139,7 +139,7 @@ namespace OutpostZero
 
         static LevelConfig Level1() => new LevelConfig
         {
-            runSpeed = 7.56f, bossDistance = 242f, bossHp = 480f, bossSpeed = 2.4f, bossStartGap = 8.0f, squadCap = 40,
+            runSpeed = 7.56f, bossDistance = 242f, bossHp = 850f, bossSpeed = 2.4f, bossStartGap = 8.0f, squadCap = 40,
             gates = new List<GateDef> {
                 new GateDef(22, "+3", "+2"), new GateDef(61, "+2", "#-6"), new GateDef(105, "+4", "+2"),
                 new GateDef(149, "#-8", "+3"), new GateDef(193, "+3", "x2"),
@@ -161,7 +161,7 @@ namespace OutpostZero
 
         static LevelConfig Level2() => new LevelConfig
         {
-            runSpeed = 7.69f, bossDistance = 286f, bossHp = 590f, bossSpeed = 2.6f, bossStartGap = 8.25f, squadCap = 52,
+            runSpeed = 7.69f, bossDistance = 286f, bossHp = 1045f, bossSpeed = 2.6f, bossStartGap = 8.25f, squadCap = 52,
             gates = new List<GateDef> {
                 new GateDef(22, "+4", "+3"), new GateDef(61, "#-10", "+3"), new GateDef(105, "+3", "#-10"),
                 new GateDef(154, "+5", "x2"), new GateDef(204, "#-12", "+4"), new GateDef(248, "+3", "#-14"),
@@ -180,7 +180,7 @@ namespace OutpostZero
 
         static LevelConfig Level3() => new LevelConfig
         {
-            runSpeed = 7.87f, bossDistance = 330f, bossHp = 720f, bossSpeed = 2.9f, bossStartGap = 8.625f, squadCap = 65,
+            runSpeed = 7.87f, bossDistance = 330f, bossHp = 1275f, bossSpeed = 2.9f, bossStartGap = 8.625f, squadCap = 65,
             gates = new List<GateDef> {
                 new GateDef(22, "+3", "#-14"), new GateDef(61, "#-16", "+4"), new GateDef(105, "/2", "+4"),
                 new GateDef(154, "#-18", "+3"), new GateDef(204, "+4", "#-20"), new GateDef(253, "x2", "#-16"),
@@ -199,7 +199,7 @@ namespace OutpostZero
 
         static LevelConfig Level4() => new LevelConfig
         {
-            runSpeed = 8.05f, bossDistance = 374f, bossHp = 850f, bossSpeed = 3.1f, bossStartGap = 8.875f, squadCap = 78,
+            runSpeed = 8.05f, bossDistance = 374f, bossHp = 1505f, bossSpeed = 3.1f, bossStartGap = 8.875f, squadCap = 78,
             gates = new List<GateDef> {
                 new GateDef(22, "+3", "#-16"), new GateDef(61, "#-18", "+3"), new GateDef(105, "#-22", "+4"),
                 new GateDef(154, "/2", "#-18"), new GateDef(204, "+4", "#-24"), new GateDef(253, "#-20", "x1.6"),
@@ -219,7 +219,7 @@ namespace OutpostZero
 
         static LevelConfig Level5() => new LevelConfig
         {
-            runSpeed = 8.24f, bossDistance = 418f, bossHp = 990f, bossSpeed = 3.3f, bossStartGap = 9.125f, squadCap = 90,
+            runSpeed = 8.24f, bossDistance = 418f, bossHp = 1755f, bossSpeed = 3.3f, bossStartGap = 9.125f, squadCap = 90,
             gates = new List<GateDef> {
                 new GateDef(22, "#-18", "+3"), new GateDef(61, "#-22", "+3"), new GateDef(105, "/2", "#-20"),
                 new GateDef(154, "#-26", "+4"), new GateDef(204, "#-24", "/2"), new GateDef(253, "x1.5", "#-28"),
@@ -240,7 +240,7 @@ namespace OutpostZero
 
         static LevelConfig Level6() => new LevelConfig
         {
-            runSpeed = 8.42f, bossDistance = 462f, bossHp = 1120f, bossSpeed = 3.5f, bossStartGap = 9.375f, squadCap = 102,
+            runSpeed = 8.42f, bossDistance = 462f, bossHp = 1985f, bossSpeed = 3.5f, bossStartGap = 9.375f, squadCap = 102,
             gates = new List<GateDef> {
                 new GateDef(22, "#-20", "+3"), new GateDef(61, "#-24", "#-18"), new GateDef(105, "/2", "+4"),
                 new GateDef(149, "#-28", "/2"), new GateDef(193, "#-26", "+4"), new GateDef(237, "#-30", "x1.4"),
@@ -261,7 +261,7 @@ namespace OutpostZero
 
         static LevelConfig Level7() => new LevelConfig
         {
-            runSpeed = 8.54f, bossDistance = 506f, bossHp = 1250f, bossSpeed = 3.7f, bossStartGap = 9.625f, squadCap = 115,
+            runSpeed = 8.54f, bossDistance = 506f, bossHp = 2215f, bossSpeed = 3.7f, bossStartGap = 9.625f, squadCap = 115,
             gates = new List<GateDef> {
                 new GateDef(22, "#-24", "+3"), new GateDef(66, "#-28", "/2"), new GateDef(110, "#-30", "+4"),
                 new GateDef(154, "/2", "#-28"), new GateDef(198, "#-32", "+3"), new GateDef(242, "x1.3", "#-30"),
@@ -282,7 +282,7 @@ namespace OutpostZero
 
         static LevelConfig Level8() => new LevelConfig
         {
-            runSpeed = 8.66f, bossDistance = 550f, bossHp = 1390f, bossSpeed = 3.9f, bossStartGap = 9.875f, squadCap = 128,
+            runSpeed = 8.66f, bossDistance = 550f, bossHp = 2465f, bossSpeed = 3.9f, bossStartGap = 9.875f, squadCap = 128,
             gates = new List<GateDef> {
                 new GateDef(22, "#-26", "/2"), new GateDef(66, "#-30", "+3"), new GateDef(110, "/2", "#-32"),
                 new GateDef(154, "#-34", "+3"), new GateDef(198, "#-36", "/2"), new GateDef(242, "#-32", "x1.3"),
@@ -305,7 +305,7 @@ namespace OutpostZero
 
         static LevelConfig Level9() => new LevelConfig
         {
-            runSpeed = 8.78f, bossDistance = 594f, bossHp = 1520f, bossSpeed = 4.1f, bossStartGap = 10.125f, squadCap = 140,
+            runSpeed = 8.78f, bossDistance = 594f, bossHp = 2690f, bossSpeed = 4.1f, bossStartGap = 10.125f, squadCap = 140,
             gates = new List<GateDef> {
                 new GateDef(22, "#-28", "+3"), new GateDef(66, "#-32", "/2"), new GateDef(110, "#-34", "/2"),
                 new GateDef(154, "/3", "#-32"), new GateDef(198, "#-38", "+3"), new GateDef(242, "#-34", "x1.2"),
@@ -328,7 +328,7 @@ namespace OutpostZero
 
         static LevelConfig Level10() => new LevelConfig
         {
-            runSpeed = 8.91f, bossDistance = 638f, bossHp = 1650f, bossSpeed = 4.3f, bossStartGap = 10.375f, squadCap = 150,
+            runSpeed = 8.91f, bossDistance = 638f, bossHp = 2920f, bossSpeed = 4.3f, bossStartGap = 10.375f, squadCap = 150,
             gates = new List<GateDef> {
                 new GateDef(22, "#-30", "/2"), new GateDef(66, "#-34", "+3"), new GateDef(110, "/2", "#-36"),
                 new GateDef(154, "#-40", "/2"), new GateDef(198, "#-38", "+3"), new GateDef(242, "/3", "#-40"),
