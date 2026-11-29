@@ -134,7 +134,7 @@ namespace OutpostZero
             // Extra celebratory headline on victory only - an addition over the stats line, not a
             // replacement for it, and never shown on defeat.
             endHeadline = Txt("Headline", end.transform, "", 42, new Color(1f, 0.85f, 0.35f), TextAnchor.MiddleCenter, new Vector2(0, 0.4f), new Vector2(1, 0.47f), Vector2.zero, Vector2.zero);
-            Btn("Again", end.transform, "PLAY AGAIN", Palette.Orange, new Vector2(0, -150), new Vector2(520, 130), () => GameManager.I.StartRun());
+            Btn("Again", end.transform, "PLAY AGAIN", Palette.Orange, new Vector2(0, -300), new Vector2(520, 130), () => GameManager.I.StartRun());
             end.SetActive(false);
 
             BuildSelect(root);
@@ -263,6 +263,7 @@ namespace OutpostZero
 
         public void ShowEnd(bool win, int survivors, int kills, float dist)
         {
+            HideMissionBanner();
             endTitle.text = win ? "VICTORY" : "DEFEAT";
             endTitle.color = win ? new Color(0.5f, 0.82f, 1f) : new Color(1f, 0.42f, 0.36f);
             endStats.text = win ? $"Outpost secured · {survivors} survivors · {kills} zombies down" : $"Squad lost at {Mathf.RoundToInt(dist)}m · {kills} zombies down";
