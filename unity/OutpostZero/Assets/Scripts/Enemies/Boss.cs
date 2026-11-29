@@ -61,10 +61,6 @@ namespace OutpostZero
         const float SlamDamageFraction = 0.027f;
         const float LungeDamageFraction = SlamDamageFraction * 0.5f;
 
-        // Lateral tracking: a fixed per-second speed instead of a sluggish lerp, so the boss visibly
-        // sidesteps to the squad's x instead of crawling toward it over several seconds.
-        const float SidestepSpeed = 4f;
-
         // How close the boss stops in front of the squad instead of walking onto its footprint - his
         // 6.84m height means his slam reach covers about this far. The slam's in-range/impact-damage tests
         // use this same standoff gap (plus a lateral check) rather than TouchesBody against his own
@@ -174,10 +170,9 @@ namespace OutpostZero
             var toSquad = new Vector3(sp.x - p.x, 0, sp.z - p.z);
             // Meshy model faces +Z; the old box placeholder faced -Z.
             if (toSquad.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(anim != null ? toSquad.normalized : -toSquad.normalized);
-            // Track the squad's x even once in melee range (not just while closing the gap) at a visible
-            // sidestep pace instead of crawling toward it, so it doesn't drift out of alignment while the
-            // player keeps steering during the fight.
-            p.x = Mathf.MoveTowards(p.x, sp.x, SidestepSpeed * dt);
+            // The boss keeps his own lane - his x never tracks the squad/Rook/TargetX. Only his z (the
+            // approach/standoff gap) moves; sp.x is still read below for hit/range tests and slam/lunge
+            // damage checks against wherever the squad currently is.
 
             bool inRange = (p.z - squad.FrontZ) <= StandoffZ;
             if (!inRange)

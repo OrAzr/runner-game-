@@ -77,14 +77,10 @@ namespace OutpostZero
                 // his gun arm out to the side while running, and that reach was clipping through the barriers
                 // even with the margin PR #13 tuned against the (arms-in) bind pose.
                 float edgeMargin = 0.75f * RookAvatar.GameplayScale;
-                // Direct-mapped steering: x tracks input.TargetX every frame instead of easing through a
-                // spring/P-controller, so panning reads as instant rather than lagging and overshooting into
-                // place. MaxStepPerSecond only guards a single-frame teleport on a huge TargetX jump (e.g. a
-                // dragged finger lifting and landing elsewhere) - at 60fps it's far above any real per-frame
-                // input delta, so it never throttles normal steering.
-                const float MaxStepPerSecond = 40f;
-                float targetX = Mathf.Clamp(input.TargetX, -level.roadHalfWidth + edgeMargin, level.roadHalfWidth - edgeMargin);
-                p.x = Mathf.MoveTowards(p.x, targetX, MaxStepPerSecond * dt);
+                // Pure linear steering: this frame's pixel delta (already converted to world units by
+                // SteeringInput) is added straight to x, then clamped once at the road edge - no cap,
+                // smoothing, or intermediate target to lag behind the finger.
+                p.x = Mathf.Clamp(p.x + input.DeltaX, -level.roadHalfWidth + edgeMargin, level.roadHalfWidth - edgeMargin);
                 BlockOnBoss(gm, ref p, edgeMargin);
                 // vx now carries this frame's actual lateral delta (not a smoothed desired-velocity) - it only
                 // feeds the formation's lean/sway cosmetics (see Formation.Offset), never gates movement itself.
@@ -243,7 +239,5 @@ namespace OutpostZero
             }
             return false;
         }
-
-        public float TargetX { get => input.TargetX; set => input.TargetX = value; }
     }
 }

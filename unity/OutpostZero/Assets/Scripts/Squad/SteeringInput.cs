@@ -2,42 +2,76 @@ using UnityEngine;
 
 namespace OutpostZero
 {
-    /// <summary>Relative drag steering: touch or mouse drag left/right moves the squad's target X.
-    /// Arrow keys / A-D also work in the editor. Uses the legacy Input Manager (default for new projects).</summary>
+    /// <summary>Linear drag steering: each frame's pointer delta (in screen pixels) maps directly to a
+    /// fixed amount of world-space x - no velocity cap, smoothing, acceleration, snapping, or dead zone.
+    /// Touch or mouse drag steers the squad; arrow keys / A-D also work in the editor. Uses the legacy
+    /// Input Manager (default for new projects).</summary>
     public class SteeringInput : MonoBehaviour
     {
-        public float sensitivity = 2.6f; // full screen-width drag = 2.6 road half-widths
-        public float TargetX { get; set; }
-        float halfWidth = 5f, startPointerX, startTarget; bool dragging;
+        /// <summary>This frame's world-space steering delta. SquadController adds it straight to its own
+        /// x and clamps once at the road edges - never clamped, smoothed, or capped here.</summary>
+        public float DeltaX { get; private set; }
 
-        public void Init(float roadHalfWidth) { halfWidth = roadHalfWidth; TargetX = 0; }
+        float halfWidth = 5f;
+        float lastPointerX;
+        bool grabbed, wasHeld;
+
+        // QA hook (QaShotRunner, outside this repo): when set this frame, overrides hardware touch/mouse
+        // so the scripted drag is the only pointer source for that frame.
+        bool qaActive, qaPressed;
+        float qaPointerX;
+
+        public void Init(float roadHalfWidth) { halfWidth = roadHalfWidth; }
+
+        /// <summary>Drives the same down/held/pixel path as a real touch, for QA scripting: pressed=true
+        /// is held, a false-to-true transition is a down/re-grab, pressed=false is lift. Call every frame
+        /// while scripting a drag - if never called, hardware touch/mouse drives steering as normal.</summary>
+        public void QaSetPointer(float pixelX, bool pressed)
+        {
+            qaActive = true;
+            qaPointerX = pixelX;
+            qaPressed = pressed;
+        }
 
         void Update()
         {
-            if (GameManager.I == null || !GameManager.I.IsPlaying) { dragging = false; return; }
-            bool down = false, held = false; float px = 0;
-            if (Input.touchCount > 0)
+            if (GameManager.I == null || !GameManager.I.IsPlaying)
+            {
+                grabbed = wasHeld = false; qaActive = false; DeltaX = 0f; return;
+            }
+            bool held; float px;
+            if (qaActive) { held = qaPressed; px = qaPointerX; }
+            else if (Input.touchCount > 0)
             {
                 var t = Input.GetTouch(0); px = t.position.x;
-                down = t.phase == TouchPhase.Began; held = t.phase != TouchPhase.Ended && t.phase != TouchPhase.Canceled;
+                held = t.phase != TouchPhase.Ended && t.phase != TouchPhase.Canceled;
             }
-            else
+            else { px = Input.mousePosition.x; held = Input.GetMouseButton(0); }
+            qaActive = false;
+
+            float delta = 0f;
+            bool down = held && !wasHeld;
+            if (down)
             {
-                px = Input.mousePosition.x; down = Input.GetMouseButtonDown(0); held = Input.GetMouseButton(0);
+                // A touch/mouse-down (or a re-grab after lift) just resets the reference pixel - it never
+                // moves the squad on its own frame, so lifting and pressing down somewhere else can't jump it.
+                grabbed = !GameUI.PointerOverButton(px);
+                lastPointerX = px;
             }
-            if (down && !GameUI.PointerOverButton(px)) { dragging = true; startPointerX = px; startTarget = TargetX; }
-            if (!held) dragging = false;
-            // Margin scales with Rook's visual size (RookAvatar.GameplayScale) so the steer target can't drag
-            // him wider than his own on-screen body (including the gun-arm reach of the Run_and_Shoot clip -
-            // see SquadController's matching edgeMargin) at the edge of the road.
-            float edgeMargin = 1f * RookAvatar.GameplayScale;
-            if (dragging)
+            else if (held && grabbed)
             {
-                float dx = (px - startPointerX) / Screen.width;
-                TargetX = Mathf.Clamp(startTarget + dx * halfWidth * sensitivity, -halfWidth + edgeMargin, halfWidth - edgeMargin);
+                float pixelToWorld = (2f * halfWidth) / Screen.width; // full-screen-width drag = full road width
+                delta = (px - lastPointerX) * pixelToWorld;
+                lastPointerX = px;
             }
+            if (!held) grabbed = false;
+            wasHeld = held;
+
+            // Editor-only fallback, not the phone path: a constant world-units-per-second nudge.
             float k = Input.GetAxisRaw("Horizontal");
-            if (Mathf.Abs(k) > 0.1f) TargetX = Mathf.Clamp(TargetX + k * 8f * Time.deltaTime, -halfWidth + edgeMargin, halfWidth - edgeMargin);
+            if (Mathf.Abs(k) > 0.1f) delta += k * 8f * Time.deltaTime;
+            DeltaX = delta;
+
             if (Input.GetKeyDown(KeyCode.Space)) GetComponent<HeroRook>()?.ActivateShield();
         }
     }
