@@ -117,13 +117,47 @@ namespace OutpostZero
             if (twinkleMat != null) return twinkleMat;
             var baseMat = Prims.SharedAdditive();
             twinkleMat = baseMat != null ? new Material(baseMat) : Prims.Unlit(new Color(1f, 0.85f, 0.4f));
-            Prims.SetAnyTexture(twinkleMat, Prims.SoftCircle());
+            Prims.SetAnyTexture(twinkleMat, SparkleTexture());
             return twinkleMat;
         }
 
-        /// <summary>Tiny additive gold/white sparkle points scattered in a box around the crate - each
-        /// particle's own alpha ramps up then back down over its short lifetime, so individually they blink
-        /// on and off rather than reading as one steady glow shell.</summary>
+        static Texture2D sparkleTex;
+
+        /// <summary>Sharp 4-point star/plus alpha mask - tapered beams along each axis plus a small bright
+        /// core, squared off for a crisp point rather than Prims.SoftCircle's soft blob. Generated once,
+        /// cached - no imported textures, and left local to this file since nothing else needs a star
+        /// sprite.</summary>
+        static Texture2D SparkleTexture()
+        {
+            if (sparkleTex != null) return sparkleTex;
+            const int n = 32;
+            sparkleTex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            sparkleTex.wrapMode = TextureWrapMode.Clamp;
+            sparkleTex.filterMode = FilterMode.Bilinear;
+            var px = new Color[n * n];
+            float h = (n - 1) * 0.5f;
+            for (int y = 0; y < n; y++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = (x - h) / h, dy = (y - h) / h;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float beamX = Mathf.Clamp01(1f - Mathf.Abs(dy) * 9f) * Mathf.Clamp01(1f - r);
+                    float beamY = Mathf.Clamp01(1f - Mathf.Abs(dx) * 9f) * Mathf.Clamp01(1f - r);
+                    float core = Mathf.Clamp01(1f - r * 3.2f);
+                    float a = Mathf.Max(Mathf.Max(beamX, beamY), core * core);
+                    a *= a; // square the falloff so edges read as a crisp point, not a soft glow
+                    px[y * n + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+            sparkleTex.SetPixels(px);
+            sparkleTex.Apply(false, true);
+            return sparkleTex;
+        }
+
+        /// <summary>Gold/white star sparkles ringed around the crate at gameplay-visible size - each
+        /// particle's own size and alpha pop up then back down over its short lifetime, so individually they
+        /// blink on and off rather than reading as one steady glow shell.</summary>
         static void BuildTwinkles(Transform root)
         {
             var go = new GameObject("Twinkles");
@@ -137,22 +171,29 @@ namespace OutpostZero
             main.duration = 1f;
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.3f, 0.6f);
             main.startSpeed = 0f;
-            main.startSize = new ParticleSystem.MinMaxCurve(0.025f, 0.06f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.10f, 0.24f);
             main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.82f, 0.3f), Color.white);
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
-            main.maxParticles = 12;
-            var em = ps.emission; em.rateOverTime = 4f;
+            main.maxParticles = 20; // headroom above rate(14) * max lifetime(0.6s) = 8.4
+            var em = ps.emission; em.rateOverTime = 14f;
             var shape = ps.shape;
             shape.enabled = true;
-            shape.shapeType = ParticleSystemShapeType.Box;
-            shape.scale = new Vector3(ModelTargetHeight * 0.9f, ModelTargetHeight * 0.9f, ModelTargetHeight * 0.9f);
+            shape.shapeType = ParticleSystemShapeType.Donut; // ring, not a filled box around the mesh
+            shape.radius = 1.05f;
+            shape.donutRadius = 0.15f; // spawns across radius 0.9-1.2m
+            shape.position = new Vector3(0, ModelTargetHeight * 0.5f, 0); // ring at box mid-height
             var col = ps.colorOverLifetime;
             col.enabled = true;
             var g = new Gradient();
             g.SetKeys(
                 new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.35f), new GradientAlphaKey(0f, 1f) });
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.2f), new GradientAlphaKey(0f, 0.4f), new GradientAlphaKey(0f, 1f) });
             col.color = g;
+            var sol = ps.sizeOverLifetime;
+            sol.enabled = true;
+            var sizeCurve = new AnimationCurve(
+                new Keyframe(0f, 0f), new Keyframe(0.2f, 1f), new Keyframe(0.4f, 0f), new Keyframe(1f, 0f));
+            sol.size = new ParticleSystem.MinMaxCurve(1f, sizeCurve);
             Effects.PrepareRenderer(go.GetComponent<ParticleSystemRenderer>(), TwinkleMaterial());
             ps.Play(true);
         }
