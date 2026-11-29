@@ -14,10 +14,11 @@ namespace OutpostZero
         {
             Projectile p = pool.Count > 0 ? pool.Pop() : Create();
             p.transform.position = pos; p.prev = pos; p.transform.rotation = Quaternion.LookRotation(dir);
-            // Rifle: a fast cyan bolt with a long glowing tail and a real TrailRenderer. Shotgun: a smaller,
-            // rounder glowing pellet with its own short tail/trail so it still reads as a tracer in flight
-            // instead of a flat, unlit sphere.
-            p.transform.localScale = heavy ? new Vector3(0.07f, 0.07f, 0.1f) : new Vector3(0.03f, 0.03f, 0.95f);
+            // Rifle: a fast cyan bolt with a long, bright glowing tail and a real TrailRenderer so a
+            // 120-soldier volley reads as a "wall of fire" even on a phone screen. Shotgun: a smaller,
+            // rounder glowing pellet with its own shorter tail/trail - still longer than before, but never
+            // as long as the rifle's - so it still reads as a tracer in flight instead of a flat, unlit sphere.
+            p.transform.localScale = heavy ? new Vector3(0.07f, 0.07f, 0.1f) : new Vector3(0.035f, 0.035f, 1.1f);
             if (p.glow != null)
             {
                 p.glow.gameObject.SetActive(true);
@@ -33,9 +34,13 @@ namespace OutpostZero
             {
                 p.trailR.Clear();
                 p.trailR.emitting = true;
-                p.trailR.time = heavy ? 0.05f : 0.1f;
-                p.trailR.widthMultiplier = heavy ? 0.035f : 0.05f;
-                p.trailR.startColor = color;
+                p.trailR.time = heavy ? 0.14f : 0.28f;
+                p.trailR.widthMultiplier = heavy ? 0.06f : 0.1f;
+                // Pushed toward saturated white at the head (brighter than the base tracer color, full
+                // alpha) so the trail itself reads as a hot, glowing streak rather than a dim line the same
+                // brightness as the bolt.
+                var hot = Color.Lerp(color, Color.white, heavy ? 0.25f : 0.45f);
+                p.trailR.startColor = new Color(hot.r, hot.g, hot.b, 1f);
                 p.trailR.endColor = new Color(color.r, color.g, color.b, 0f);
             }
             p.gameObject.SetActive(true);
@@ -53,7 +58,7 @@ namespace OutpostZero
             }
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             Destroy(go.GetComponent<Collider>());
-            go.transform.SetParent(poolRoot); go.transform.localScale = new Vector3(0.03f, 0.03f, 0.95f);
+            go.transform.SetParent(poolRoot); go.transform.localScale = new Vector3(0.035f, 0.035f, 1.1f);
             var r = go.GetComponent<Renderer>(); r.sharedMaterial = sharedMat; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             var trail = GameObject.CreatePrimitive(PrimitiveType.Cube);
             Destroy(trail.GetComponent<Collider>());
@@ -63,8 +68,8 @@ namespace OutpostZero
             var gr = trail.GetComponent<Renderer>(); gr.sharedMaterial = sharedMat; gr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             var tr = go.AddComponent<TrailRenderer>();
             tr.sharedMaterial = sharedMat;
-            tr.time = 0.1f;
-            tr.widthMultiplier = 0.05f;
+            tr.time = 0.28f;
+            tr.widthMultiplier = 0.1f;
             tr.minVertexDistance = 0.05f;
             tr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             tr.receiveShadows = false;

@@ -91,6 +91,10 @@ namespace OutpostZero
             if (tex != null) additiveMat.SetTexture("_MainTex", tex);
             additiveMat.SetColor("_TintColor", new Color(1f, 1f, 1f, 0.8f));
             additiveMat.SetColor("_Color", Color.white);
+            // Every tracer/projectile/muzzle-flash/spark in the game shares this one material - GPU
+            // instancing is free insurance for the (non-skinned) quads/cubes that use it even though it
+            // can't help the squad's skinned soldier bodies.
+            additiveMat.enableInstancing = true;
             return additiveMat;
         }
 

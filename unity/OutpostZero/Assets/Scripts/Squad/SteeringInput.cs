@@ -2,22 +2,27 @@ using UnityEngine;
 
 namespace OutpostZero
 {
-    /// <summary>Linear drag steering: each frame's pointer delta (in screen pixels) maps directly to a
-    /// fixed amount of world-space x - no velocity cap, smoothing, acceleration, snapping, or dead zone.
-    /// Touch or mouse drag steers the squad; arrow keys / A-D also work in the editor. Uses the legacy
-    /// Input Manager (default for new projects).</summary>
+    /// <summary>Last War-style steering: exposes TargetX (world-space), not a one-frame pixel delta - touch
+    /// events don't arrive every render frame, so a delta-based model either reads as a stepped jump (a big
+    /// accumulated pixel delta landing on one frame) or stalls (a frame with no event getting delta=0).
+    /// TargetX instead tracks where the finger currently is relative to where the drag started, so
+    /// SquadController's own exponential follow (see Update) is what actually smooths the motion. Touch or
+    /// mouse drag steers the squad; arrow keys / A-D also work in the editor. Uses the legacy Input Manager
+    /// (default for new projects).</summary>
     public class SteeringInput : MonoBehaviour
     {
-        /// <summary>This frame's world-space steering delta. SquadController adds it straight to its own
-        /// x and clamps once at the road edges - never clamped, smoothed, or capped here.</summary>
-        public float DeltaX { get; private set; }
+        /// <summary>This frame's desired world-space x for the squad leader. SquadController follows this
+        /// with its own smoothing and clamps to the road edges - never clamped or smoothed here.</summary>
+        public float TargetX { get; private set; }
 
         float halfWidth = 5f;
-        float lastPointerX;
+        float startPx, startX;
         bool grabbed, wasHeld;
 
         // QA hook (QaShotRunner, outside this repo): when set this frame, overrides hardware touch/mouse
-        // so the scripted drag is the only pointer source for that frame.
+        // so the scripted drag is the only pointer source for that frame. A frame where this is never
+        // called (the irregular-touch case) falls through to hardware touch/mouse, which QA scripting
+        // doesn't drive - so TargetX is simply left unchanged, exactly like a dropped real touch event.
         bool qaActive, qaPressed;
         float qaPointerX;
 
@@ -37,7 +42,7 @@ namespace OutpostZero
         {
             if (GameManager.I == null || !GameManager.I.IsPlaying)
             {
-                grabbed = wasHeld = false; qaActive = false; DeltaX = 0f; return;
+                grabbed = wasHeld = false; qaActive = false; return;
             }
             bool held; float px;
             if (qaActive) { held = qaPressed; px = qaPointerX; }
@@ -49,28 +54,28 @@ namespace OutpostZero
             else { px = Input.mousePosition.x; held = Input.GetMouseButton(0); }
             qaActive = false;
 
-            float delta = 0f;
             bool down = held && !wasHeld;
             if (down)
             {
-                // A touch/mouse-down (or a re-grab after lift) just resets the reference pixel - it never
-                // moves the squad on its own frame, so lifting and pressing down somewhere else can't jump it.
+                // A touch/mouse-down (or a re-grab after lift) just resets the reference pixel/target pair -
+                // it never moves the squad on its own frame, and capturing the CURRENT TargetX (not 0 or the
+                // squad's live x) means a re-grab can never yank the target to wherever the finger happens
+                // to land.
                 grabbed = !GameUI.PointerOverButton(px);
-                lastPointerX = px;
+                startPx = px;
+                startX = TargetX;
             }
             else if (held && grabbed)
             {
                 float pixelToWorld = (2f * halfWidth) / Screen.width; // full-screen-width drag = full road width
-                delta = (px - lastPointerX) * pixelToWorld;
-                lastPointerX = px;
+                TargetX = startX + (px - startPx) * pixelToWorld;
             }
             if (!held) grabbed = false;
             wasHeld = held;
 
             // Editor-only fallback, not the phone path: a constant world-units-per-second nudge.
             float k = Input.GetAxisRaw("Horizontal");
-            if (Mathf.Abs(k) > 0.1f) delta += k * 8f * Time.deltaTime;
-            DeltaX = delta;
+            if (Mathf.Abs(k) > 0.1f) TargetX += k * 8f * Time.deltaTime;
 
             if (Input.GetKeyDown(KeyCode.Space)) GetComponent<HeroRook>()?.ActivateShield();
         }

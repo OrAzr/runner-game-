@@ -18,14 +18,17 @@ namespace OutpostZero
         // the new dynamic-spacing behaviour right back to the old narrow one. Bumped again (2 -> 3) when
         // the bigger 48-soldier squad cap tightened both defaults further (1.5/0.55 -> 1.2/0.46); an old
         // save's stale 1.5/0.55 would otherwise keep the looser pre-change look at the new, bigger cap.
-        public const int CurrentVersion = 3;
+        // Bumped again (3 -> 4) for the 120-soldier cap's even tighter pack (squadSpacingMin 0.46 -> 0.4)
+        // and the new default fire-rate cap (maxShotsPerSecond 0 -> 72, needed so 120 shooters can't spawn
+        // hundreds of bullets a frame) - an old save's stale 0 would otherwise leave fire uncapped.
+        public const int CurrentVersion = 4;
         public int version = CurrentVersion;
 
         // Weapons (AutoShooter)
         public float rookFireRateMult = 1f;
         public float soldierFireRateMult = 1f;
         public float damageMult = 1f;
-        public float maxShotsPerSecond = 0f; // 0 = uncapped
+        public float maxShotsPerSecond = 72f; // 0 = uncapped; caps volley volume so 120 shooters can't spawn hundreds of bullets a frame
         public float soldierShootFraction = 1f; // 0..1
 
         // Zombies (LevelBuilder / Zombie)
@@ -50,7 +53,7 @@ namespace OutpostZero
         // frame rather than routed through Apply/LevelConfig - matches how AutoShooter reads Tuning.Current
         // live for per-frame values instead of a baked-in snapshot.
         public float squadSpacingMax = 1.2f; // a lone soldier/Rook: generous, airy gaps
-        public float squadSpacingMin = 0.46f; // squad at/above the visible cap: tight but non-overlapping
+        public float squadSpacingMin = 0.4f; // squad at/above the visible cap: tight but non-overlapping
 
         // Boss
         public float bossHpMult = 1f;
@@ -151,6 +154,7 @@ namespace OutpostZero
                 var fresh = new TuningSettings();
                 parsed.squadSpacingMax = fresh.squadSpacingMax;
                 parsed.squadSpacingMin = fresh.squadSpacingMin;
+                parsed.maxShotsPerSecond = fresh.maxShotsPerSecond;
                 parsed.version = TuningSettings.CurrentVersion;
                 PlayerPrefs.SetString(PrefKey, JsonUtility.ToJson(parsed));
                 PlayerPrefs.Save();

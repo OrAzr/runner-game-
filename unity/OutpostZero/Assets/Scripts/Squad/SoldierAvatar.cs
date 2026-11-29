@@ -3,7 +3,7 @@ using UnityEngine;
 namespace OutpostZero
 {
     /// <summary>Visual body for one rank-and-file squad member. Tries the rigged Meshy FBX first (one shared
-    /// material and import settings tuned for a crowd of 48-70, unlike Rook's single hero-grade body), falling
+    /// material and import settings tuned for a crowd of up to 120, unlike Rook's single hero-grade body), falling
     /// back to the old primitive body if Resources.Load misses so a partial checkout never breaks the squad.</summary>
     public class SoldierAvatar
     {
@@ -28,12 +28,18 @@ namespace OutpostZero
         static Material sharedMaterial;
         static bool loggedScale;
 
-        public static SoldierAvatar Build(Transform parent)
+        // Past this many visible bodies, extra soldiers get the cheaper skin quality/LOD pass below - the
+        // squad's own slot index (not actual camera distance) is used as a stable, free-to-compute stand-in
+        // for "lower visual priority", since computing real distances for 120 bodies every spawn isn't worth
+        // it for a crowd this size.
+        const int LodThreshold = 36;
+
+        public static SoldierAvatar Build(Transform parent, int index)
         {
-            return BuildRigged(parent) ?? BuildPrimitive(parent);
+            return BuildRigged(parent, index) ?? BuildPrimitive(parent);
         }
 
-        static SoldierAvatar BuildRigged(Transform parent)
+        static SoldierAvatar BuildRigged(Transform parent, int index)
         {
             var prefab = Resources.Load<GameObject>("Models/Soldier/soldier");
             if (prefab == null) return null;
@@ -47,24 +53,43 @@ namespace OutpostZero
             var skinned = go.GetComponentInChildren<SkinnedMeshRenderer>();
             if (animator == null || skinned == null) { Object.Destroy(go); return null; }
             animator.applyRootMotion = false;
-            // A crowd this size doesn't need a full skin pass for members off-screen or behind the camera;
-            // CullUpdateTransforms still advances the clip (so it doesn't desync) but skips the mesh update.
-            animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+            bool lod = index > LodThreshold;
+            // CullCompletely used to apply past LodThreshold, but Unity's own visibility test for both the
+            // animator culling state and the SkinnedMeshRenderer's render-or-skip decision is driven by the
+            // same renderer bounds; a sideways steer moving the whole squad in x faster than those bounds
+            // got re-evaluated (see updateWhenOffscreen below) made soldiers blink out and pop back for a
+            // few frames. AlwaysAnimate for every soldier removes that failure mode entirely - the Bone1
+            // skin quality / LowDetail graph-rate halving below are the actual, safe perf levers instead.
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
 
             var bounds = Prims.CombinedBounds(root);
             if (bounds == null) { Object.Destroy(go); return null; }
             root.localScale = Vector3.one * (TargetHeight / Mathf.Max(0.01f, bounds.Value.size.y));
             if (!loggedScale) { loggedScale = true; Debug.Log("[SCALE] soldier height=" + (bounds.Value.size.y * root.localScale.y)); }
-
             var mat = RiggedMaterial();
             var renderers = go.GetComponentsInChildren<Renderer>();
             for (int i = 0; i < renderers.Length; i++)
             {
                 renderers[i].sharedMaterial = mat;
-                // 48-70 of these on a phone: no shadow casting and the cheapest skin quality that still
-                // reads fine at this body size.
+                // Up to 120 of these on a phone: no shadow casting and the cheapest skin quality that still
+                // reads fine at this body size; soldiers past LodThreshold drop a further notch (Bone1) since
+                // they're the deepest, least-prominent part of the crowd.
                 renderers[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                if (renderers[i] is SkinnedMeshRenderer smr) smr.quality = SkinQuality.Bone2;
+                if (renderers[i] is SkinnedMeshRenderer smr)
+                {
+                    smr.quality = lod ? SkinQuality.Bone1 : SkinQuality.Bone2;
+                    // updateWhenOffscreen=false (the old setting) skips recomputing world bounds while the
+                    // renderer is deemed off-screen, so its cached bounds go stale the instant a steer moves
+                    // the squad sideways - Unity's frustum test then uses a bounds box that no longer
+                    // matches the body's actual position and intermittently culls it even though it's
+                    // plainly on screen. Always recomputing is the real fix for that; the weapon socket
+                    // riding the hand bone also means the bind-pose localBounds can be a bit tight around
+                    // the gun's reach, so it's inflated too as a second line of defense.
+                    smr.updateWhenOffscreen = true;
+                    var lb = smr.localBounds;
+                    lb.Expand(0.6f);
+                    smr.localBounds = lb;
+                }
             }
 
             // Same hand-bone socket convention as RookAvatar.BuildRigged: zero local offset, so the socket
@@ -96,6 +121,9 @@ namespace OutpostZero
                 // Play's startTime) so a crowd of otherwise-identical rigs doesn't move in lockstep.
                 avatar.Anim.Speed = Random.Range(0.92f, 1.08f);
                 avatar.runStartTime = Random.Range(0f, 1f);
+                // Deepest, least-prominent part of the pack: the PlayableGraph only actually evaluates every
+                // other frame (see HeroAnimator.LowDetail), halving its per-frame cost.
+                avatar.Anim.LowDetail = lod;
             }
 
             return avatar;
@@ -124,6 +152,9 @@ namespace OutpostZero
                 if (mat.HasProperty("_Color")) mat.SetColor("_Color", new Color(0.72f, 0.7f, 0.64f));
                 if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", 0.04f);
                 if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0f);
+                // Harmless even though skinned renderers can't actually batch via GPU instancing - this is
+                // the one shared material every soldier body uses, so the flag costs nothing to set.
+                mat.enableInstancing = true;
             }
             sharedMaterial = mat;
             return sharedMaterial;

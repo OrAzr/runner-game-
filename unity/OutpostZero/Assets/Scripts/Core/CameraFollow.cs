@@ -18,6 +18,22 @@ namespace OutpostZero
 
         public void Shake(float amount) { shake = Mathf.Max(shake, amount); }
 
+        /// <summary>Immediately places the camera in its exact gameplay pose for `target`'s current position
+        /// - no lerp. Without this, hasSmooth/smooth survive across BuildRun (a new squad spawns at z≈0 but
+        /// the camera was still smoothed toward wherever the previous run ended), so PLAY AGAIN visibly
+        /// crawled into position for about a second instead of starting there.</summary>
+        public void SnapToTarget()
+        {
+            shake = 0f;
+            if (!target) return;
+            Vector3 t = target.position;
+            Vector3 desired = new Vector3(t.x * xFollow, 0, t.z) + offset;
+            smooth = desired;
+            hasSmooth = true;
+            transform.position = smooth;
+            transform.LookAt(new Vector3(Mathf.Lerp(smooth.x, t.x * 0.75f, 0.5f), lookHeight, t.z + lookAhead));
+        }
+
         void LateUpdate()
         {
             if (!target) return;

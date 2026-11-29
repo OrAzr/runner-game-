@@ -55,7 +55,14 @@ namespace OutpostZero
             }
 
             var mat = MaterialFor(def.resourceName);
-            for (int i = 0; i < renderers.Length; i++) renderers[i].sharedMaterial = mat;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                renderers[i].sharedMaterial = mat;
+                // None of today's weapon FBXs are skinned, but a crowd of 120 soldiers each carrying one
+                // means this is cheap insurance against a future rigged weapon never updating its mesh while
+                // its carrier is offscreen/behind the camera.
+                if (renderers[i] is SkinnedMeshRenderer smr) smr.updateWhenOffscreen = false;
+            }
 
             mounts.GripR = RookAvatar.FindDeep(go.transform, "Grip_R") ?? go.transform;
             mounts.GripL = RookAvatar.FindDeep(go.transform, "Grip_L") ?? FallbackPoint(go.transform, "Grip_L", def.fallbackGripL);
@@ -91,6 +98,7 @@ namespace OutpostZero
                 if (tex != null) mat.mainTexture = tex;
                 if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", 0.35f);
                 if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.1f);
+                mat.enableInstancing = true;
             }
             materialCache[resourceName] = mat;
             return mat;
