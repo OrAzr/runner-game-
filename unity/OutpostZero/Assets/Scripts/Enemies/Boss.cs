@@ -75,7 +75,7 @@ namespace OutpostZero
         // miss entirely if the boss/squad were slightly misaligned. This always lands the base loss once an
         // impact fires (the mandatory standoff below guarantees the squad is in range by then) and only
         // gates the bonus radius-based loss on actual soldier/Rook positions.
-        const float ImpactDamageFraction = 0.16f; // ~16%, raised from 0.12 for more reliable landed hits
+        const float ImpactDamageFraction = 0.12f; // ~12% - lunges now actually land (TickLunge fix), so back off from 0.16
         const int ImpactMinLossSmallSquad = 2;
         const int ImpactMinLossNormal = 3;
         const int SmallSquadThreshold = 15;
@@ -377,28 +377,31 @@ namespace OutpostZero
         {
             float outEnd = LungeTelegraph + LungeStepOut;
             if (lungeT < LungeTelegraph) return lungeFromZ;
+            // Checked before the branch below (and independent of it) so a large dt that jumps lungeT
+            // straight past outEnd still lands the hit instead of skipping the step-out frame that used
+            // to be the only place this fired.
+            if (!lungeHit && lungeT >= outEnd)
+            {
+                lungeHit = true;
+                // Same base-loss formula as the slam - the lunge steps in to LungeMinGap (closer than
+                // the slam's standoff), so it should never land fewer kills than the slam does.
+                if (squad.Count > 0)
+                {
+                    int n = ImpactLoss(squad.Count);
+                    squad.Lose(n, "boss");
+                    Effects.Number(sp + Vector3.up * 2.2f, "-" + n, new Color(1f, 0.5f, 0.3f));
+                    Effects.Burst(sp + Vector3.up * 1.1f, 8, new Color(1f, 0.5f, 0.35f), 4f);
+                    Debug.Log($"[BOSS] lunge n={n} count={squad.Count} dist={(bossPos.z - squad.FrontZ):F2}");
+                }
+                gm.Shake(0.3f);
+                Haptics.Medium();
+                AudioManager.I?.Play(Sfx.SlamImpact, 0.7f, Random.Range(1.05f, 1.15f));
+                AudioManager.I?.Duck(0.3f, 0.4f);
+            }
             if (lungeT < outEnd)
             {
                 float u = Mathf.Clamp01((lungeT - LungeTelegraph) / LungeStepOut);
                 anim?.Play("Running", true, 0f, LungeRunSpeedMultiplier);
-                if (!lungeHit && u >= 1f)
-                {
-                    lungeHit = true;
-                    // Same base-loss formula as the slam - the lunge steps in to LungeMinGap (closer than
-                    // the slam's standoff), so it should never land fewer kills than the slam does.
-                    if (squad.Count > 0)
-                    {
-                        int n = ImpactLoss(squad.Count);
-                        squad.Lose(n, "boss");
-                        Effects.Number(sp + Vector3.up * 2.2f, "-" + n, new Color(1f, 0.5f, 0.3f));
-                        Effects.Burst(sp + Vector3.up * 1.1f, 8, new Color(1f, 0.5f, 0.35f), 4f);
-                        Debug.Log($"[BOSS] lunge n={n} count={squad.Count} dist={(bossPos.z - squad.FrontZ):F2}");
-                    }
-                    gm.Shake(0.3f);
-                    Haptics.Medium();
-                    AudioManager.I?.Play(Sfx.SlamImpact, 0.7f, Random.Range(1.05f, 1.15f));
-                    AudioManager.I?.Duck(0.3f, 0.4f);
-                }
                 return Mathf.Lerp(lungeFromZ, lungeToZ, u);
             }
             float back = Mathf.Clamp01((lungeT - outEnd) / LungeStepBack);
