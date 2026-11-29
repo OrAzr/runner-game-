@@ -21,7 +21,11 @@ namespace OutpostZero
         // Bumped again (3 -> 4) for the 120-soldier cap's even tighter pack (squadSpacingMin 0.46 -> 0.4)
         // and the new default fire-rate cap (maxShotsPerSecond 0 -> 72, needed so 120 shooters can't spawn
         // hundreds of bullets a frame) - an old save's stale 0 would otherwise leave fire uncapped.
-        public const int CurrentVersion = 4;
+        // Bumped again (4 -> 5) for the Nov 2026 device-feedback pass that shrinks the squad into a compact
+        // Last War-style blob (squadSpacingMax 1.2 -> 0.32, squadSpacingMin 0.4 -> 0.26, alongside the
+        // smaller soldier body/Formation.BodyWidth) - an old save's stale, much looser spacing would
+        // otherwise keep the squad reading spread across the whole road.
+        public const int CurrentVersion = 5;
         public int version = CurrentVersion;
 
         // Weapons (AutoShooter)
@@ -52,8 +56,8 @@ namespace OutpostZero
         // Formation.SpacingFor's loose/tight ends (meters between soldier centers), read directly each
         // frame rather than routed through Apply/LevelConfig - matches how AutoShooter reads Tuning.Current
         // live for per-frame values instead of a baked-in snapshot.
-        public float squadSpacingMax = 1.2f; // a lone soldier/Rook: generous, airy gaps
-        public float squadSpacingMin = 0.4f; // squad at/above the visible cap: tight but non-overlapping
+        public float squadSpacingMax = 0.32f; // a lone soldier/Rook: a bit looser than the packed cap
+        public float squadSpacingMin = 0.26f; // squad at/above the visible cap: tight but non-overlapping
 
         // Boss
         public float bossHpMult = 1f;

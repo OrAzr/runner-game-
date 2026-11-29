@@ -39,6 +39,9 @@ namespace OutpostZero
         // Eased toward Formation.SpacingFor's target every frame (see Update) instead of snapping to it,
         // so a gate/wave that jumps Count doesn't yank the whole pack to a new spacing in one frame.
         float spacing;
+        // Logged once per distinct visible count (not every frame) so QA can read off the actual
+        // radius/coverage the formation settles at for a given squad size instead of guessing from the code.
+        int loggedVis = -1;
 
         // Drives the run/idle animation off the squad's actual forward speed (not GameState) so it also
         // reads correctly once BossFight parks the squad's z in place (see the p.z line in Update) instead
@@ -83,8 +86,11 @@ namespace OutpostZero
                 // 2.5x still clears the road edge/gate posts instead of clipping through them at full steer.
                 // The multiplier is bigger than his static bind-pose half-width: the Run_and_Shoot clip swings
                 // his gun arm out to the side while running, and that reach was clipping through the barriers
-                // even with the margin PR #13 tuned against the (arms-in) bind pose.
-                float edgeMargin = 0.75f * RookAvatar.GameplayScale;
+                // even with the margin PR #13 tuned against the (arms-in) bind pose. Also floored against the
+                // packed formation's own Radius (and, failing that, RookBodyRadius) - Rook's own reach alone
+                // used to let a big, tightly-packed blob spill its trailing soldiers off the asphalt at a hard
+                // steer, since only his body was ever kept clear of the edge.
+                float edgeMargin = Mathf.Max(0.75f * RookAvatar.GameplayScale, RookBodyRadius, Radius);
                 // Frame-rate-independent exponential follow onto SteeringInput's TargetX - no overshoot, no
                 // velocity cap, no stepped jumps: a dropped touch-move frame just means TargetX didn't move,
                 // not that x snaps to a stale delta. Clamped once at the road edge after the follow.
@@ -138,6 +144,15 @@ namespace OutpostZero
 
         void SyncBodies(int vis, bool moving, float dt)
         {
+            if (vis != loggedVis)
+            {
+                loggedVis = vis;
+                float roadWidth = level.roadHalfWidth * 2f;
+                float radius = Formation.Radius(vis, Formation.SpacingFor(vis));
+                float coveragePct = roadWidth > 0f ? radius * 2f / roadWidth * 100f : 0f;
+                Debug.Log("[SQUAD] count=" + vis + " radius=" + radius.ToString("0.00") +
+                    " roadWidth=" + roadWidth.ToString("0.0") + " coveragePct=" + coveragePct.ToString("0.0"));
+            }
             while (soldiers.Count < Mathf.Max(1, vis)) soldiers.Add(soldiers.Count == 0 ? null : SpawnSoldier(soldiers.Count, vis));
             // Removed soldiers play a short death pop themselves (Soldier.Kill) rather than vanishing
             // instantly, so they're dropped from the formation list immediately but keep animating on their
@@ -203,6 +218,13 @@ namespace OutpostZero
             ResolveGate(GateOp.Format(delta), before, delta >= 0);
         }
 
+        // Short combo on back-to-back barrel pops (reset once RecruitComboWindow passes with no new join) -
+        // each consecutive join raises the next RecruitJoin's pitch a little instead of always playing flat.
+        int recruitCombo;
+        float recruitComboExpireAt;
+        const float RecruitComboWindow = 1.5f;
+        const int RecruitComboMax = 6;
+
         /// <summary>Grants n recruits from a shot-open RewardBarrel at world position `from`: Count grows
         /// (clamped to squadCap) same as a gate, but every recruit that will actually get a rendered body
         /// (i.e. still within MaxVisible) flies in from `from` over ArriveDuration instead of popping
@@ -215,6 +237,10 @@ namespace OutpostZero
             int visBefore = Mathf.Min(before, MaxVisible);
             int visAfter = Mathf.Min(Count, MaxVisible);
             for (int k = visBefore; k < visAfter; k++) pendingArrivals.Enqueue(from);
+            float now = Time.unscaledTime;
+            recruitCombo = now <= recruitComboExpireAt ? Mathf.Min(recruitCombo + 1, RecruitComboMax) : 0;
+            recruitComboExpireAt = now + RecruitComboWindow;
+            AudioManager.I?.Play(Sfx.RecruitJoin, 0.8f, 1f + recruitCombo * 0.05f);
         }
 
         void ResolveGate(string text, int before, bool good)
@@ -259,7 +285,7 @@ namespace OutpostZero
                 var s = soldiers[i];
                 if (s == null || s.Dying) continue;
                 var sp = s.transform.position;
-                if (Vector2.Distance(p2, new Vector2(sp.x, sp.z)) < 0.4f + extraReach) return true;
+                if (Vector2.Distance(p2, new Vector2(sp.x, sp.z)) < Formation.BodyWidth + extraReach) return true;
             }
             return false;
         }

@@ -63,6 +63,14 @@ namespace OutpostZero
             State = GameState.Menu;
         }
 
+        // One per level, picked by level index (not random) so a given level always opens with the same
+        // line rather than flickering between runs - still varied across the run's levels.
+        static readonly string[] StartLines = {
+            "Hold the line, Rook!", "Push forward!", "Don't let them through!", "The road is yours!",
+            "Form up and fire!", "Keep the outpost standing!", "Sweep the highway!", "No one gets past the squad!",
+            "Eyes up, weapons ready!", "Move out!",
+        };
+
         public void StartRun()
         {
             if (State == GameState.Victory || State == GameState.Defeat) BuildRun();
@@ -71,6 +79,8 @@ namespace OutpostZero
             AudioManager.I?.PlayMusic();
             AudioManager.I?.Play(Sfx.UIClick);
             GameUI.I?.ShowHud();
+            string line = StartLines[(LevelNumber - 1) % StartLines.Length];
+            GameUI.I?.ShowMissionBanner($"Level {LevelNumber}: {line}");
         }
 
         void Update()
@@ -102,6 +112,7 @@ namespace OutpostZero
             Boss = go.AddComponent<Boss>();
             Boss.Init(level.bossHp, level.bossSpeed);
             AudioManager.I?.Play(Sfx.BossRoar);
+            AudioManager.I?.StartBossMusic();
             cam?.Shake(0.6f);
             GameUI.I?.Popup("BOSS!", false);
         }
@@ -116,8 +127,10 @@ namespace OutpostZero
             // Final-defeat-only slow-mo, capped well under a second so it reads as dramatic punctuation
             // rather than the old multi-second freeze; Update() always ticks this back down to timeScale 1.
             if (!win) hitstop = 0.6f; else LevelNumber++;
-            AudioManager.I?.StopMusic();
             AudioManager.I?.StopFlame();
+            AudioManager.I?.SetSquadFire(0);
+            AudioManager.I?.StopBossMusic();
+            AudioManager.I?.Duck(0.6f, 1.4f); // dips the bed under the sting instead of hard-cutting it
             AudioManager.I?.Play(win ? Sfx.Victory : Sfx.Defeat);
             if (win) Haptics.Success(); else Haptics.Error();
             GameUI.I?.ShowEnd(win, Squad.Count, Kills, Squad.Distance);

@@ -13,7 +13,10 @@ namespace OutpostZero
 
         Canvas canvas; GameObject menu, hud, end, select, lockBadge, soonBanner;
         Image progressFill, bossFill, weaponFill; GameObject bossBar, weaponBox;
-        Text weaponName, bossHpText, shieldText, endTitle, endStats, popup, levelText;
+        Text weaponName, bossHpText, shieldText, endTitle, endStats, endHeadline, popup, levelText;
+        GameObject missionBanner; Image missionBannerBg; Text missionBannerText; float missionShowT = -1f;
+        const float MissionBannerIn = 0.22f, MissionBannerHold = 1.3f, MissionBannerOut = 0.45f;
+        const float MissionBannerTotal = MissionBannerIn + MissionBannerHold + MissionBannerOut;
         Text heroName, heroRole, heroWeapon, heroSpecial; Image selectBtnImage; Button selectBtn; Text selectBtnLabel;
         Image[] rosterDots;
         RectTransform modelZone;
@@ -108,6 +111,14 @@ namespace OutpostZero
             Txt("Hint", hud.transform, "Drag left / right to steer", 30, new Color(1, 1, 1, 0.75f), TextAnchor.MiddleCenter, new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 60), new Vector2(0, 110));
             popup = Txt("Popup", hud.transform, "", 72, Color.white, TextAnchor.MiddleCenter, new Vector2(0, 0.72f), new Vector2(1, 0.82f), Vector2.zero, Vector2.zero);
 
+            // Mission banner: a punchy, non-blocking line shown for ~2s when a level starts. Starts hidden/
+            // transparent - ShowMissionBanner drives its scale punch + fade in Update.
+            missionBannerBg = Img("MissionBanner", hud.transform, new Color(0.03f, 0.05f, 0.06f, 0f), new Vector2(0.06f, 0.74f), new Vector2(0.94f, 0.82f), Vector2.zero, Vector2.zero);
+            missionBannerBg.raycastTarget = false;
+            missionBanner = missionBannerBg.gameObject;
+            missionBannerText = Txt("Text", missionBanner.transform, "", 48, new Color(1, 1, 1, 0f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, new Vector2(30, 10), new Vector2(-30, -10));
+            missionBanner.SetActive(false);
+
             // Menu
             menu = Img("Menu", root, new Color(0.04f, 0.06f, 0.07f, 0.7f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
             var title = Txt("Title", menu.transform, "OUTPOST <color=#e8792b>ZERO</color>", 110, new Color(0.22f, 0.82f, 0.82f), TextAnchor.MiddleCenter, new Vector2(0, 0.55f), new Vector2(1, 0.7f), Vector2.zero, Vector2.zero);
@@ -120,6 +131,9 @@ namespace OutpostZero
             end = Img("End", root, new Color(0.04f, 0.06f, 0.07f, 0.75f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
             endTitle = Txt("Title", end.transform, "VICTORY", 120, Color.white, TextAnchor.MiddleCenter, new Vector2(0, 0.55f), new Vector2(1, 0.68f), Vector2.zero, Vector2.zero);
             endStats = Txt("Stats", end.transform, "", 38, Color.white, TextAnchor.MiddleCenter, new Vector2(0, 0.48f), new Vector2(1, 0.55f), Vector2.zero, Vector2.zero);
+            // Extra celebratory headline on victory only - an addition over the stats line, not a
+            // replacement for it, and never shown on defeat.
+            endHeadline = Txt("Headline", end.transform, "", 42, new Color(1f, 0.85f, 0.35f), TextAnchor.MiddleCenter, new Vector2(0, 0.4f), new Vector2(1, 0.47f), Vector2.zero, Vector2.zero);
             Btn("Again", end.transform, "PLAY AGAIN", Palette.Orange, new Vector2(0, -150), new Vector2(520, 130), () => GameManager.I.StartRun());
             end.SetActive(false);
 
@@ -177,6 +191,7 @@ namespace OutpostZero
             if (end != null) end.SetActive(false);
             if (tuning != null) tuning.SetActive(false);
             if (select != null) select.SetActive(true);
+            HideMissionBanner();
             heroIndex = CharacterStage.SavedIndex();
             ApplyHero(heroIndex);
         }
@@ -227,6 +242,7 @@ namespace OutpostZero
             if (stage != null) stage.Hide();
             if (tuning != null) tuning.SetActive(false);
             if (hud != null) hud.SetActive(true);
+            HideMissionBanner();
             menu.SetActive(true); end.SetActive(false);
         }
         public void ShowHud()
@@ -238,14 +254,68 @@ namespace OutpostZero
             if (hud != null) hud.SetActive(true);
             menu.SetActive(false); end.SetActive(false);
         }
+        void HideMissionBanner() { missionShowT = -1f; if (missionBanner != null) missionBanner.SetActive(false); }
+        static readonly string[] VictoryLines = {
+            "Outpost secured!", "The horde breaks!", "Road's clear — well fought!", "That's how we hold the line!",
+            "Squad still standing!", "The outpost lives to fight again!", "Highway recaptured!", "They won't be back soon!",
+            "All clear, Rook!", "Victory — {n} still in the fight!",
+        };
+
         public void ShowEnd(bool win, int survivors, int kills, float dist)
         {
             endTitle.text = win ? "VICTORY" : "DEFEAT";
             endTitle.color = win ? new Color(0.5f, 0.82f, 1f) : new Color(1f, 0.42f, 0.36f);
             endStats.text = win ? $"Outpost secured · {survivors} survivors · {kills} zombies down" : $"Squad lost at {Mathf.RoundToInt(dist)}m · {kills} zombies down";
+            if (endHeadline != null)
+            {
+                if (win) endHeadline.text = VictoryLines[UnityEngine.Random.Range(0, VictoryLines.Length)].Replace("{n}", survivors.ToString());
+                endHeadline.gameObject.SetActive(win);
+            }
             Invoke(nameof(RevealEnd), 0.7f);
         }
         void RevealEnd() { end.SetActive(true); }
+
+        /// <summary>Punchy, input-transparent banner shown when a level starts (GameManager.StartRun) -
+        /// scale-punches and fades in, holds, then fades out over ~2s total (see TickMissionBanner). Never
+        /// shown over the menu/select/tuning screens (those hide it explicitly below).</summary>
+        public void ShowMissionBanner(string text)
+        {
+            if (missionBanner == null || missionBannerText == null) return;
+            missionBannerText.text = text;
+            missionShowT = 0f;
+            missionBanner.SetActive(true);
+            missionBanner.transform.localScale = Vector3.one * 0.6f;
+            var bgC = missionBannerBg.color; bgC.a = 0f; missionBannerBg.color = bgC;
+            var txtC = missionBannerText.color; txtC.a = 0f; missionBannerText.color = txtC;
+            AudioManager.I?.Play(Sfx.RadioBark, 0.85f, UnityEngine.Random.Range(0.95f, 1.08f));
+        }
+
+        void TickMissionBanner()
+        {
+            if (missionShowT < 0f || missionBanner == null || !missionBanner.activeSelf) return;
+            missionShowT += Time.deltaTime;
+            float alpha, scale;
+            if (missionShowT < MissionBannerIn)
+            {
+                float u = missionShowT / MissionBannerIn;
+                alpha = u; scale = Mathf.Lerp(0.6f, 1.06f, u);
+            }
+            else if (missionShowT < MissionBannerIn + MissionBannerHold)
+            {
+                alpha = 1f;
+                float u = Mathf.Clamp01((missionShowT - MissionBannerIn) / 0.12f);
+                scale = Mathf.Lerp(1.06f, 1f, u);
+            }
+            else if (missionShowT < MissionBannerTotal)
+            {
+                float u = (missionShowT - MissionBannerIn - MissionBannerHold) / MissionBannerOut;
+                alpha = 1f - u; scale = 1f;
+            }
+            else { missionShowT = -1f; missionBanner.SetActive(false); return; }
+            var bgC = missionBannerBg.color; bgC.a = alpha * 0.65f; missionBannerBg.color = bgC;
+            var txtC = missionBannerText.color; txtC.a = alpha; missionBannerText.color = txtC;
+            missionBanner.transform.localScale = Vector3.one * scale;
+        }
 
         public void Popup(string text, bool good)
         {
@@ -257,6 +327,7 @@ namespace OutpostZero
 
         void Update()
         {
+            TickMissionBanner();
             if (toastT > 0f && toastText != null)
             {
                 toastT -= Time.deltaTime;
@@ -391,8 +462,8 @@ namespace OutpostZero
             ("SQUAD", new[] {
                 Mult("Squad cap", () => Tuning.Current.squadCapMult, v => Tuning.Current.squadCapMult = v, 0.1f, 0.2f, 5f),
                 IntSpec("Starting squad size", () => Tuning.Current.startingSquadSize, v => Tuning.Current.startingSquadSize = Mathf.RoundToInt(v), 1f, 1f, 80f),
-                Meters("Spacing (small squad)", () => Tuning.Current.squadSpacingMax, v => Tuning.Current.squadSpacingMax = v, 0.05f, 0.3f, 2f),
-                Meters("Spacing (at cap)", () => Tuning.Current.squadSpacingMin, v => Tuning.Current.squadSpacingMin = v, 0.05f, 0.3f, 2f),
+                Meters("Spacing (small squad)", () => Tuning.Current.squadSpacingMax, v => Tuning.Current.squadSpacingMax = v, 0.02f, 0.1f, 2f),
+                Meters("Spacing (at cap)", () => Tuning.Current.squadSpacingMin, v => Tuning.Current.squadSpacingMin = v, 0.02f, 0.1f, 2f),
             }),
             ("BOSS", new[] {
                 Mult("Boss HP", () => Tuning.Current.bossHpMult, v => Tuning.Current.bossHpMult = v, 0.1f, 0.1f, 10f),
@@ -543,6 +614,7 @@ namespace OutpostZero
             if (end != null) end.SetActive(false);
             if (select != null) select.SetActive(false);
             if (stage != null) stage.Hide();
+            HideMissionBanner();
             RefreshTuningValues();
             RefreshHapticsButton();
             tuning.SetActive(true);
