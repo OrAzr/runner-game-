@@ -127,6 +127,7 @@ namespace OutpostZero
             // Final-defeat-only slow-mo, capped well under a second so it reads as dramatic punctuation
             // rather than the old multi-second freeze; Update() always ticks this back down to timeScale 1.
             if (!win) hitstop = 0.6f; else LevelNumber++;
+            Boss?.LogFightEnd();
             AudioManager.I?.StopFlame();
             AudioManager.I?.SetSquadFire(0);
             AudioManager.I?.StopBossMusic();

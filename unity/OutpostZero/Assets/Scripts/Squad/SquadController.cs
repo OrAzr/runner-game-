@@ -81,7 +81,7 @@ namespace OutpostZero
                 var p = transform.position;
                 float prevZ = p.z;
                 float prevX = p.x;
-                if (gm.State == GameState.Running) p.z = Mathf.Min(level.bossDistance, p.z + level.runSpeed * dt);
+                if (gm.State == GameState.Running) p.z = Mathf.Min(level.bossDistance, p.z + level.runSpeed * Settings.SpeedMult * dt);
                 // Margin scales with Rook's visual size (RookAvatar.GameplayScale) so his wider silhouette at
                 // 2.5x still clears the road edge/gate posts instead of clipping through them at full steer.
                 // The multiplier is bigger than his static bind-pose half-width: the Run_and_Shoot clip swings

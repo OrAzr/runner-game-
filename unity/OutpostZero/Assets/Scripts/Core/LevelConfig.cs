@@ -139,213 +139,213 @@ namespace OutpostZero
 
         static LevelConfig Level1() => new LevelConfig
         {
-            runSpeed = 6.2f, bossDistance = 220f, bossHp = 480f, bossSpeed = 2.4f, bossStartGap = 8.0f, squadCap = 40,
+            runSpeed = 7.56f, bossDistance = 242f, bossHp = 480f, bossSpeed = 2.4f, bossStartGap = 8.0f, squadCap = 40,
             gates = new List<GateDef> {
-                new GateDef(20, "+3", "+2"), new GateDef(55, "+2", "#-6"), new GateDef(95, "+4", "+2"),
-                new GateDef(135, "#-8", "+3"), new GateDef(175, "+3", "x2"),
+                new GateDef(22, "+3", "+2"), new GateDef(61, "+2", "#-6"), new GateDef(105, "+4", "+2"),
+                new GateDef(149, "#-8", "+3"), new GateDef(193, "+3", "x2"),
             },
             zombies = new List<ZombieGroupDef> {
-                new ZombieGroupDef(45, 0, 3, 3, 1.6f), new ZombieGroupDef(95, -2, 3, 3, 1.6f),
-                new ZombieGroupDef(145, 2, 4, 4, 1.7f),
+                new ZombieGroupDef(50, 0, 3, 3, 1.6f), new ZombieGroupDef(105, -2, 3, 3, 1.6f),
+                new ZombieGroupDef(160, 2, 4, 4, 1.7f),
                 // Charging horde right before the boss - replaces the old thin last group (4 zombies) so
                 // the long empty stretch into the boss fight (previously ~9s of road) is instead a real
                 // final obstacle. Gap to bossDistance is ~runSpeed*1.25s of running.
-                new ZombieGroupDef(212, 0, 25, 5, 2.4f),
+                new ZombieGroupDef(233, 0, 25, 5, 2.4f),
             },
-            crates = new List<CrateDef> { new CrateDef(70, 3.3f, WeaponType.Shotgun, 6) },
+            crates = new List<CrateDef> { new CrateDef(77, 3.3f, WeaponType.Shotgun, 6) },
             barrels = new List<BarrelDef> {
-                new BarrelDef(32, 2.2f, 24, 6), new BarrelDef(80, -2.2f, 24, 6),
-                new BarrelDef(118, 2.2f, 24, 6), new BarrelDef(162, -2.2f, 24, 6),
+                new BarrelDef(35, 2.2f, 24, 6), new BarrelDef(88, -2.2f, 24, 6),
+                new BarrelDef(130, 2.2f, 24, 6), new BarrelDef(178, -2.2f, 24, 6),
             },
         };
 
         static LevelConfig Level2() => new LevelConfig
         {
-            runSpeed = 6.3f, bossDistance = 260f, bossHp = 590f, bossSpeed = 2.6f, bossStartGap = 8.25f, squadCap = 52,
+            runSpeed = 7.69f, bossDistance = 286f, bossHp = 590f, bossSpeed = 2.6f, bossStartGap = 8.25f, squadCap = 52,
             gates = new List<GateDef> {
-                new GateDef(20, "+4", "+3"), new GateDef(55, "#-10", "+3"), new GateDef(95, "+3", "#-10"),
-                new GateDef(140, "+5", "x2"), new GateDef(185, "#-12", "+4"), new GateDef(225, "+3", "#-14"),
+                new GateDef(22, "+4", "+3"), new GateDef(61, "#-10", "+3"), new GateDef(105, "+3", "#-10"),
+                new GateDef(154, "+5", "x2"), new GateDef(204, "#-12", "+4"), new GateDef(248, "+3", "#-14"),
             },
             zombies = new List<ZombieGroupDef> {
-                new ZombieGroupDef(45, 0, 4, 4, 1.7f), new ZombieGroupDef(90, -2, 4, 4, 1.7f),
-                new ZombieGroupDef(135, 2, 4, 5, 1.8f), new ZombieGroupDef(180, -1.8f, 5, 5, 1.8f),
-                new ZombieGroupDef(252, 0, 27, 6, 2.45f),
+                new ZombieGroupDef(50, 0, 4, 4, 1.7f), new ZombieGroupDef(99, -2, 4, 4, 1.7f),
+                new ZombieGroupDef(149, 2, 4, 5, 1.8f), new ZombieGroupDef(198, -1.8f, 5, 5, 1.8f),
+                new ZombieGroupDef(277, 0, 27, 6, 2.45f),
             },
-            crates = new List<CrateDef> { new CrateDef(70, 3.3f, WeaponType.Shotgun, 7), new CrateDef(170, -3.3f, WeaponType.Flamethrower, 10) },
+            crates = new List<CrateDef> { new CrateDef(77, 3.3f, WeaponType.Shotgun, 7), new CrateDef(187, -3.3f, WeaponType.Flamethrower, 10) },
             barrels = new List<BarrelDef> {
-                new BarrelDef(32, 2.4f, 28, 7), new BarrelDef(80, -2.4f, 28, 7),
-                new BarrelDef(115, 2.4f, 28, 7), new BarrelDef(155, -2.4f, 28, 7),
+                new BarrelDef(35, 2.4f, 28, 7), new BarrelDef(88, -2.4f, 28, 7),
+                new BarrelDef(127, 2.4f, 28, 7), new BarrelDef(171, -2.4f, 28, 7),
             },
         };
 
         static LevelConfig Level3() => new LevelConfig
         {
-            runSpeed = 6.45f, bossDistance = 300f, bossHp = 720f, bossSpeed = 2.9f, bossStartGap = 8.625f, squadCap = 65,
+            runSpeed = 7.87f, bossDistance = 330f, bossHp = 720f, bossSpeed = 2.9f, bossStartGap = 8.625f, squadCap = 65,
             gates = new List<GateDef> {
-                new GateDef(20, "+3", "#-14"), new GateDef(55, "#-16", "+4"), new GateDef(95, "/2", "+4"),
-                new GateDef(140, "#-18", "+3"), new GateDef(185, "+4", "#-20"), new GateDef(230, "x2", "#-16"),
+                new GateDef(22, "+3", "#-14"), new GateDef(61, "#-16", "+4"), new GateDef(105, "/2", "+4"),
+                new GateDef(154, "#-18", "+3"), new GateDef(204, "+4", "#-20"), new GateDef(253, "x2", "#-16"),
             },
             zombies = new List<ZombieGroupDef> {
-                new ZombieGroupDef(45, 0, 4, 5, 1.8f), new ZombieGroupDef(90, -2.2f, 5, 6, 1.9f),
-                new ZombieGroupDef(140, 2, 5, 6, 1.9f), new ZombieGroupDef(185, -1.8f, 5, 7, 2.0f),
-                new ZombieGroupDef(292, 0, 28, 8, 2.5f),
+                new ZombieGroupDef(50, 0, 4, 5, 1.8f), new ZombieGroupDef(99, -2.2f, 5, 6, 1.9f),
+                new ZombieGroupDef(154, 2, 5, 6, 1.9f), new ZombieGroupDef(204, -1.8f, 5, 7, 2.0f),
+                new ZombieGroupDef(321, 0, 28, 8, 2.5f),
             },
-            crates = new List<CrateDef> { new CrateDef(70, 3.3f, WeaponType.Shotgun, 8), new CrateDef(190, -3.3f, WeaponType.Flamethrower, 12) },
+            crates = new List<CrateDef> { new CrateDef(77, 3.3f, WeaponType.Shotgun, 8), new CrateDef(209, -3.3f, WeaponType.Flamethrower, 12) },
             barrels = new List<BarrelDef> {
-                new BarrelDef(32, 2.6f, 32, 8), new BarrelDef(80, -2.6f, 32, 8),
-                new BarrelDef(117, 2.6f, 32, 8), new BarrelDef(162, -2.6f, 32, 8),
+                new BarrelDef(35, 2.6f, 32, 8), new BarrelDef(88, -2.6f, 32, 8),
+                new BarrelDef(129, 2.6f, 32, 8), new BarrelDef(178, -2.6f, 32, 8),
             },
         };
 
         static LevelConfig Level4() => new LevelConfig
         {
-            runSpeed = 6.6f, bossDistance = 340f, bossHp = 850f, bossSpeed = 3.1f, bossStartGap = 8.875f, squadCap = 78,
+            runSpeed = 8.05f, bossDistance = 374f, bossHp = 850f, bossSpeed = 3.1f, bossStartGap = 8.875f, squadCap = 78,
             gates = new List<GateDef> {
-                new GateDef(20, "+3", "#-16"), new GateDef(55, "#-18", "+3"), new GateDef(95, "#-22", "+4"),
-                new GateDef(140, "/2", "#-18"), new GateDef(185, "+4", "#-24"), new GateDef(230, "#-20", "x1.6"),
-                new GateDef(270, "#-26", "+3"),
+                new GateDef(22, "+3", "#-16"), new GateDef(61, "#-18", "+3"), new GateDef(105, "#-22", "+4"),
+                new GateDef(154, "/2", "#-18"), new GateDef(204, "+4", "#-24"), new GateDef(253, "#-20", "x1.6"),
+                new GateDef(297, "#-26", "+3"),
             },
             zombies = new List<ZombieGroupDef> {
-                new ZombieGroupDef(45, 0, 5, 6, 1.9f), new ZombieGroupDef(90, -2, 5, 7, 2.0f),
-                new ZombieGroupDef(140, 2.2f, 6, 7, 2.0f), new ZombieGroupDef(185, -2, 6, 8, 2.1f),
-                new ZombieGroupDef(332, 0, 30, 9, 2.55f),
+                new ZombieGroupDef(50, 0, 5, 6, 1.9f), new ZombieGroupDef(99, -2, 5, 7, 2.0f),
+                new ZombieGroupDef(154, 2.2f, 6, 7, 2.0f), new ZombieGroupDef(204, -2, 6, 8, 2.1f),
+                new ZombieGroupDef(365, 0, 30, 9, 2.55f),
             },
-            crates = new List<CrateDef> { new CrateDef(75, 3.3f, WeaponType.Shotgun, 9), new CrateDef(195, -3.3f, WeaponType.Flamethrower, 13) },
+            crates = new List<CrateDef> { new CrateDef(83, 3.3f, WeaponType.Shotgun, 9), new CrateDef(215, -3.3f, WeaponType.Flamethrower, 13) },
             barrels = new List<BarrelDef> {
-                new BarrelDef(32, 2.8f, 36, 9), new BarrelDef(65, -2.8f, 36, 9),
-                new BarrelDef(117, 2.8f, 36, 9), new BarrelDef(212, -2.8f, 36, 9),
+                new BarrelDef(35, 2.8f, 36, 9), new BarrelDef(72, -2.8f, 36, 9),
+                new BarrelDef(129, 2.8f, 36, 9), new BarrelDef(233, -2.8f, 36, 9),
             },
         };
 
         static LevelConfig Level5() => new LevelConfig
         {
-            runSpeed = 6.75f, bossDistance = 380f, bossHp = 990f, bossSpeed = 3.3f, bossStartGap = 9.125f, squadCap = 90,
+            runSpeed = 8.24f, bossDistance = 418f, bossHp = 990f, bossSpeed = 3.3f, bossStartGap = 9.125f, squadCap = 90,
             gates = new List<GateDef> {
-                new GateDef(20, "#-18", "+3"), new GateDef(55, "#-22", "+3"), new GateDef(95, "/2", "#-20"),
-                new GateDef(140, "#-26", "+4"), new GateDef(185, "#-24", "/2"), new GateDef(230, "x1.5", "#-28"),
-                new GateDef(270, "#-24", "+4"),
+                new GateDef(22, "#-18", "+3"), new GateDef(61, "#-22", "+3"), new GateDef(105, "/2", "#-20"),
+                new GateDef(154, "#-26", "+4"), new GateDef(204, "#-24", "/2"), new GateDef(253, "x1.5", "#-28"),
+                new GateDef(297, "#-24", "+4"),
             },
             zombies = new List<ZombieGroupDef> {
-                new ZombieGroupDef(45, 0, 5, 7, 2.0f), new ZombieGroupDef(85, -2, 6, 7, 2.0f),
-                new ZombieGroupDef(130, 2, 6, 8, 2.1f), new ZombieGroupDef(175, -2.2f, 6, 8, 2.1f),
-                new ZombieGroupDef(220, 2, 7, 9, 2.2f),
-                new ZombieGroupDef(372, 0, 32, 10, 2.6f),
+                new ZombieGroupDef(50, 0, 5, 7, 2.0f), new ZombieGroupDef(94, -2, 6, 7, 2.0f),
+                new ZombieGroupDef(143, 2, 6, 8, 2.1f), new ZombieGroupDef(193, -2.2f, 6, 8, 2.1f),
+                new ZombieGroupDef(242, 2, 7, 9, 2.2f),
+                new ZombieGroupDef(409, 0, 32, 10, 2.6f),
             },
-            crates = new List<CrateDef> { new CrateDef(75, 3.3f, WeaponType.Shotgun, 10), new CrateDef(200, -3.3f, WeaponType.Flamethrower, 15) },
+            crates = new List<CrateDef> { new CrateDef(83, 3.3f, WeaponType.Shotgun, 10), new CrateDef(220, -3.3f, WeaponType.Flamethrower, 15) },
             barrels = new List<BarrelDef> {
-                new BarrelDef(32, 3f, 40, 10), new BarrelDef(112, -3f, 40, 10),
-                new BarrelDef(157, 3f, 40, 10), new BarrelDef(247, -3f, 40, 10),
+                new BarrelDef(35, 3f, 40, 10), new BarrelDef(123, -3f, 40, 10),
+                new BarrelDef(173, 3f, 40, 10), new BarrelDef(272, -3f, 40, 10),
             },
         };
 
         static LevelConfig Level6() => new LevelConfig
         {
-            runSpeed = 6.9f, bossDistance = 420f, bossHp = 1120f, bossSpeed = 3.5f, bossStartGap = 9.375f, squadCap = 102,
+            runSpeed = 8.42f, bossDistance = 462f, bossHp = 1120f, bossSpeed = 3.5f, bossStartGap = 9.375f, squadCap = 102,
             gates = new List<GateDef> {
-                new GateDef(20, "#-20", "+3"), new GateDef(55, "#-24", "#-18"), new GateDef(95, "/2", "+4"),
-                new GateDef(135, "#-28", "/2"), new GateDef(175, "#-26", "+4"), new GateDef(215, "#-30", "x1.4"),
-                new GateDef(255, "/3", "#-26"), new GateDef(295, "#-28", "+3"),
+                new GateDef(22, "#-20", "+3"), new GateDef(61, "#-24", "#-18"), new GateDef(105, "/2", "+4"),
+                new GateDef(149, "#-28", "/2"), new GateDef(193, "#-26", "+4"), new GateDef(237, "#-30", "x1.4"),
+                new GateDef(281, "/3", "#-26"), new GateDef(325, "#-28", "+3"),
             },
             zombies = new List<ZombieGroupDef> {
-                new ZombieGroupDef(45, 0, 6, 8, 2.1f), new ZombieGroupDef(85, -2, 6, 8, 2.1f),
-                new ZombieGroupDef(130, 2, 7, 9, 2.2f), new ZombieGroupDef(175, -2, 7, 9, 2.2f),
-                new ZombieGroupDef(220, 2.2f, 7, 10, 2.3f),
-                new ZombieGroupDef(411, 0, 33, 11, 2.65f),
+                new ZombieGroupDef(50, 0, 6, 8, 2.1f), new ZombieGroupDef(94, -2, 6, 8, 2.1f),
+                new ZombieGroupDef(143, 2, 7, 9, 2.2f), new ZombieGroupDef(193, -2, 7, 9, 2.2f),
+                new ZombieGroupDef(242, 2.2f, 7, 10, 2.3f),
+                new ZombieGroupDef(452, 0, 33, 11, 2.65f),
             },
-            crates = new List<CrateDef> { new CrateDef(80, 3.3f, WeaponType.Shotgun, 11), new CrateDef(210, -3.3f, WeaponType.Flamethrower, 16) },
+            crates = new List<CrateDef> { new CrateDef(88, 3.3f, WeaponType.Shotgun, 11), new CrateDef(231, -3.3f, WeaponType.Flamethrower, 16) },
             barrels = new List<BarrelDef> {
-                new BarrelDef(32, 3f, 44, 11), new BarrelDef(112, -3f, 44, 11),
-                new BarrelDef(192, 3f, 44, 11), new BarrelDef(280, -3f, 44, 11),
+                new BarrelDef(35, 3f, 44, 11), new BarrelDef(123, -3f, 44, 11),
+                new BarrelDef(211, 3f, 44, 11), new BarrelDef(308, -3f, 44, 11),
             },
         };
 
         static LevelConfig Level7() => new LevelConfig
         {
-            runSpeed = 7.0f, bossDistance = 460f, bossHp = 1250f, bossSpeed = 3.7f, bossStartGap = 9.625f, squadCap = 115,
+            runSpeed = 8.54f, bossDistance = 506f, bossHp = 1250f, bossSpeed = 3.7f, bossStartGap = 9.625f, squadCap = 115,
             gates = new List<GateDef> {
-                new GateDef(20, "#-24", "+3"), new GateDef(60, "#-28", "/2"), new GateDef(100, "#-30", "+4"),
-                new GateDef(140, "/2", "#-28"), new GateDef(180, "#-32", "+3"), new GateDef(220, "x1.3", "#-30"),
-                new GateDef(260, "#-34", "/2"), new GateDef(300, "#-30", "+4"),
+                new GateDef(22, "#-24", "+3"), new GateDef(66, "#-28", "/2"), new GateDef(110, "#-30", "+4"),
+                new GateDef(154, "/2", "#-28"), new GateDef(198, "#-32", "+3"), new GateDef(242, "x1.3", "#-30"),
+                new GateDef(286, "#-34", "/2"), new GateDef(330, "#-30", "+4"),
             },
             zombies = new List<ZombieGroupDef> {
-                new ZombieGroupDef(45, 0, 6, 9, 2.2f), new ZombieGroupDef(85, -2, 7, 9, 2.2f),
-                new ZombieGroupDef(130, 2, 7, 10, 2.3f), new ZombieGroupDef(175, -2, 8, 10, 2.3f),
-                new ZombieGroupDef(220, 2, 8, 11, 2.4f),
-                new ZombieGroupDef(451, 0, 35, 12, 2.7f),
+                new ZombieGroupDef(50, 0, 6, 9, 2.2f), new ZombieGroupDef(94, -2, 7, 9, 2.2f),
+                new ZombieGroupDef(143, 2, 7, 10, 2.3f), new ZombieGroupDef(193, -2, 8, 10, 2.3f),
+                new ZombieGroupDef(242, 2, 8, 11, 2.4f),
+                new ZombieGroupDef(496, 0, 35, 12, 2.7f),
             },
-            crates = new List<CrateDef> { new CrateDef(85, 3.3f, WeaponType.Shotgun, 12), new CrateDef(220, -3.3f, WeaponType.Flamethrower, 17) },
+            crates = new List<CrateDef> { new CrateDef(94, 3.3f, WeaponType.Shotgun, 12), new CrateDef(242, -3.3f, WeaponType.Flamethrower, 17) },
             barrels = new List<BarrelDef> {
-                new BarrelDef(32, 3.2f, 48, 12), new BarrelDef(115, -3.2f, 48, 12),
-                new BarrelDef(200, 3.2f, 48, 12), new BarrelDef(285, -3.2f, 48, 12),
+                new BarrelDef(35, 3.2f, 48, 12), new BarrelDef(127, -3.2f, 48, 12),
+                new BarrelDef(220, 3.2f, 48, 12), new BarrelDef(314, -3.2f, 48, 12),
             },
         };
 
         static LevelConfig Level8() => new LevelConfig
         {
-            runSpeed = 7.1f, bossDistance = 500f, bossHp = 1390f, bossSpeed = 3.9f, bossStartGap = 9.875f, squadCap = 128,
+            runSpeed = 8.66f, bossDistance = 550f, bossHp = 1390f, bossSpeed = 3.9f, bossStartGap = 9.875f, squadCap = 128,
             gates = new List<GateDef> {
-                new GateDef(20, "#-26", "/2"), new GateDef(60, "#-30", "+3"), new GateDef(100, "/2", "#-32"),
-                new GateDef(140, "#-34", "+3"), new GateDef(180, "#-36", "/2"), new GateDef(220, "#-32", "x1.3"),
-                new GateDef(260, "/2", "#-34"), new GateDef(300, "#-36", "+4"),
+                new GateDef(22, "#-26", "/2"), new GateDef(66, "#-30", "+3"), new GateDef(110, "/2", "#-32"),
+                new GateDef(154, "#-34", "+3"), new GateDef(198, "#-36", "/2"), new GateDef(242, "#-32", "x1.3"),
+                new GateDef(286, "/2", "#-34"), new GateDef(330, "#-36", "+4"),
             },
             zombies = new List<ZombieGroupDef> {
-                new ZombieGroupDef(45, 0, 7, 10, 2.3f), new ZombieGroupDef(85, -2, 7, 10, 2.3f),
-                new ZombieGroupDef(130, 2, 8, 11, 2.4f), new ZombieGroupDef(175, -2, 8, 11, 2.4f),
-                new ZombieGroupDef(220, 2, 8, 12, 2.5f),
-                new ZombieGroupDef(491, 0, 37, 13, 2.75f),
+                new ZombieGroupDef(50, 0, 7, 10, 2.3f), new ZombieGroupDef(94, -2, 7, 10, 2.3f),
+                new ZombieGroupDef(143, 2, 8, 11, 2.4f), new ZombieGroupDef(193, -2, 8, 11, 2.4f),
+                new ZombieGroupDef(242, 2, 8, 12, 2.5f),
+                new ZombieGroupDef(540, 0, 37, 13, 2.75f),
             },
             crates = new List<CrateDef> {
-                new CrateDef(85, 3.3f, WeaponType.Shotgun, 13), new CrateDef(200, -3.3f, WeaponType.Flamethrower, 18), new CrateDef(300, 3.3f, WeaponType.Shotgun, 20),
+                new CrateDef(94, 3.3f, WeaponType.Shotgun, 13), new CrateDef(220, -3.3f, WeaponType.Flamethrower, 18), new CrateDef(330, 3.3f, WeaponType.Shotgun, 20),
             },
             barrels = new List<BarrelDef> {
-                new BarrelDef(32, 3.2f, 52, 13), new BarrelDef(115, -3.2f, 52, 13),
-                new BarrelDef(190, 3.2f, 52, 13), new BarrelDef(285, -3.2f, 52, 13),
+                new BarrelDef(35, 3.2f, 52, 13), new BarrelDef(127, -3.2f, 52, 13),
+                new BarrelDef(209, 3.2f, 52, 13), new BarrelDef(314, -3.2f, 52, 13),
             },
         };
 
         static LevelConfig Level9() => new LevelConfig
         {
-            runSpeed = 7.2f, bossDistance = 540f, bossHp = 1520f, bossSpeed = 4.1f, bossStartGap = 10.125f, squadCap = 140,
+            runSpeed = 8.78f, bossDistance = 594f, bossHp = 1520f, bossSpeed = 4.1f, bossStartGap = 10.125f, squadCap = 140,
             gates = new List<GateDef> {
-                new GateDef(20, "#-28", "+3"), new GateDef(60, "#-32", "/2"), new GateDef(100, "#-34", "/2"),
-                new GateDef(140, "/3", "#-32"), new GateDef(180, "#-38", "+3"), new GateDef(220, "#-34", "x1.2"),
-                new GateDef(260, "/2", "#-38"), new GateDef(300, "#-40", "+3"), new GateDef(340, "#-36", "/2"),
+                new GateDef(22, "#-28", "+3"), new GateDef(66, "#-32", "/2"), new GateDef(110, "#-34", "/2"),
+                new GateDef(154, "/3", "#-32"), new GateDef(198, "#-38", "+3"), new GateDef(242, "#-34", "x1.2"),
+                new GateDef(286, "/2", "#-38"), new GateDef(330, "#-40", "+3"), new GateDef(374, "#-36", "/2"),
             },
             zombies = new List<ZombieGroupDef> {
-                new ZombieGroupDef(45, 0, 7, 11, 2.4f), new ZombieGroupDef(85, -2, 8, 11, 2.4f),
-                new ZombieGroupDef(130, 2, 8, 12, 2.5f), new ZombieGroupDef(175, -2, 9, 12, 2.5f),
-                new ZombieGroupDef(220, 2, 9, 13, 2.6f),
-                new ZombieGroupDef(531, 0, 38, 14, 2.78f),
+                new ZombieGroupDef(50, 0, 7, 11, 2.4f), new ZombieGroupDef(94, -2, 8, 11, 2.4f),
+                new ZombieGroupDef(143, 2, 8, 12, 2.5f), new ZombieGroupDef(193, -2, 9, 12, 2.5f),
+                new ZombieGroupDef(242, 2, 9, 13, 2.6f),
+                new ZombieGroupDef(584, 0, 38, 14, 2.78f),
             },
             crates = new List<CrateDef> {
-                new CrateDef(90, 3.3f, WeaponType.Shotgun, 14), new CrateDef(210, -3.3f, WeaponType.Flamethrower, 19), new CrateDef(320, 3.3f, WeaponType.Shotgun, 22),
+                new CrateDef(99, 3.3f, WeaponType.Shotgun, 14), new CrateDef(231, -3.3f, WeaponType.Flamethrower, 19), new CrateDef(352, 3.3f, WeaponType.Shotgun, 22),
             },
             barrels = new List<BarrelDef> {
-                new BarrelDef(32, 3.4f, 56, 14), new BarrelDef(115, -3.4f, 56, 14),
-                new BarrelDef(195, 3.4f, 56, 14), new BarrelDef(285, -3.4f, 56, 14),
+                new BarrelDef(35, 3.4f, 56, 14), new BarrelDef(127, -3.4f, 56, 14),
+                new BarrelDef(215, 3.4f, 56, 14), new BarrelDef(314, -3.4f, 56, 14),
             },
         };
 
         static LevelConfig Level10() => new LevelConfig
         {
-            runSpeed = 7.3f, bossDistance = 580f, bossHp = 1650f, bossSpeed = 4.3f, bossStartGap = 10.375f, squadCap = 150,
+            runSpeed = 8.91f, bossDistance = 638f, bossHp = 1650f, bossSpeed = 4.3f, bossStartGap = 10.375f, squadCap = 150,
             gates = new List<GateDef> {
-                new GateDef(20, "#-30", "/2"), new GateDef(60, "#-34", "+3"), new GateDef(100, "/2", "#-36"),
-                new GateDef(140, "#-40", "/2"), new GateDef(180, "#-38", "+3"), new GateDef(220, "/3", "#-40"),
-                new GateDef(260, "#-42", "x1.2"), new GateDef(300, "#-44", "/2"), new GateDef(340, "#-40", "+3"),
+                new GateDef(22, "#-30", "/2"), new GateDef(66, "#-34", "+3"), new GateDef(110, "/2", "#-36"),
+                new GateDef(154, "#-40", "/2"), new GateDef(198, "#-38", "+3"), new GateDef(242, "/3", "#-40"),
+                new GateDef(286, "#-42", "x1.2"), new GateDef(330, "#-44", "/2"), new GateDef(374, "#-40", "+3"),
             },
             zombies = new List<ZombieGroupDef> {
-                new ZombieGroupDef(45, 0, 8, 12, 2.5f), new ZombieGroupDef(85, -2, 8, 12, 2.5f),
-                new ZombieGroupDef(125, 2, 8, 13, 2.6f), new ZombieGroupDef(165, -2, 9, 13, 2.6f),
-                new ZombieGroupDef(205, 2, 9, 14, 2.7f), new ZombieGroupDef(245, 0, 9, 15, 2.7f),
-                new ZombieGroupDef(571, 0, 40, 16, 2.8f),
+                new ZombieGroupDef(50, 0, 8, 12, 2.5f), new ZombieGroupDef(94, -2, 8, 12, 2.5f),
+                new ZombieGroupDef(138, 2, 8, 13, 2.6f), new ZombieGroupDef(182, -2, 9, 13, 2.6f),
+                new ZombieGroupDef(226, 2, 9, 14, 2.7f), new ZombieGroupDef(270, 0, 9, 15, 2.7f),
+                new ZombieGroupDef(628, 0, 40, 16, 2.8f),
             },
             crates = new List<CrateDef> {
-                new CrateDef(90, 3.3f, WeaponType.Shotgun, 15), new CrateDef(220, -3.3f, WeaponType.Flamethrower, 20), new CrateDef(340, 3.3f, WeaponType.Shotgun, 24),
+                new CrateDef(99, 3.3f, WeaponType.Shotgun, 15), new CrateDef(242, -3.3f, WeaponType.Flamethrower, 20), new CrateDef(374, 3.3f, WeaponType.Shotgun, 24),
             },
             barrels = new List<BarrelDef> {
-                new BarrelDef(32, 3.4f, 60, 15), new BarrelDef(115, -3.4f, 60, 15),
-                new BarrelDef(195, 3.4f, 60, 15), new BarrelDef(320, -3.4f, 60, 15),
+                new BarrelDef(35, 3.4f, 60, 15), new BarrelDef(127, -3.4f, 60, 15),
+                new BarrelDef(215, 3.4f, 60, 15), new BarrelDef(352, -3.4f, 60, 15),
             },
         };
 
@@ -356,7 +356,7 @@ namespace OutpostZero
             float k = 1f + extra * 0.12f;
             var cfg = new LevelConfig
             {
-                runSpeed = Mathf.Min(8.5f, last.runSpeed + extra * 0.05f),
+                runSpeed = Mathf.Min(10.37f, last.runSpeed + extra * 0.05f),
                 bossDistance = last.bossDistance + extra * 40f,
                 bossHp = last.bossHp * k,
                 bossSpeed = Mathf.Min(6.5f, last.bossSpeed + extra * 0.12f),

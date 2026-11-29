@@ -108,6 +108,19 @@ namespace OutpostZero
 
         public static void Impact(Vector3 pos, Color c) => MuzzleFlash(pos, Vector3.up, c, 0.42f);
 
+        /// <summary>Barrel-pop payoff: bigger than a regular Burst/Impact - a bright fireball flash, fire
+        /// debris, sparks, a billow of dark smoke, and a ground shockwave ring. The ring reuses ImpactFx's
+        /// boss-slam ring pool rather than standing up a second pooled ring system for one more case.</summary>
+        public static void Explosion(Vector3 pos)
+        {
+            MuzzleFlash(pos, Vector3.up, new Color(1f, 0.85f, 0.4f), 1.4f);
+            MuzzleFlash(pos, Vector3.up, new Color(1f, 0.55f, 0.15f), 2.1f);
+            Burst(pos, 40, new Color(1f, 0.5f, 0.1f), 7.5f);
+            Burst(pos, 16, new Color(1f, 0.85f, 0.45f), 5.2f);
+            Burst(pos, 18, new Color(0.14f, 0.13f, 0.12f), 2.4f);
+            ImpactFx.Shockwave(new Vector3(pos.x, 0f, pos.z));
+        }
+
         public static void Shell(Vector3 pos)
         {
             EnsureFx();

@@ -20,6 +20,7 @@ namespace OutpostZero
         static void Tick(float dt)
         {
             TickTelegraph(dt);
+            TickGroundTelegraph(dt);
             TickRings(dt);
             TickFlash(dt);
             TickDebris(dt);
@@ -83,8 +84,10 @@ namespace OutpostZero
             float grow = 1f - Mathf.Clamp01(telegraphT / telegraphDuration); // 0 at start, 1 at impact
             float pulseFreq = Mathf.Lerp(10f, 26f, grow); // pulses faster as impact nears
             float pulse = 0.75f + 0.25f * Mathf.Sin(Time.time * pulseFreq);
-            float size = Mathf.Lerp(0.27f, 0.825f, grow) * pulse; // 1.5x the original wind-up size
-            var c = new Color(1.4f, 0.6f, 0.2f, Mathf.Lerp(0.35f, 1f, grow));
+            // Bigger and brighter than before - the faster slam cadence shortens the windup, so the glow
+            // needs to read clearly in less time rather than ramping up slowly.
+            float size = Mathf.Lerp(0.34f, 1.05f, grow) * pulse;
+            var c = new Color(1.7f, 0.55f, 0.15f, Mathf.Lerp(0.45f, 1f, grow));
             block.Clear();
             block.SetColor("_Color", c); block.SetColor("_TintColor", c); block.SetColor("_BaseColor", c);
             if (telegraphLeftHand != null && leftGlow.gameObject.activeSelf)
@@ -99,6 +102,61 @@ namespace OutpostZero
                 rightGlow.localScale = Vector3.one * size;
                 rightGlowR.SetPropertyBlock(block);
             }
+        }
+
+        // ---------------- ground telegraph (pulsing warning disc under the upcoming impact point) ----------------
+        // A second, clearer "stand clear" read alongside the fist glow - sized to the attack's actual
+        // blast radius so it also doubles as a preview of how far the impact reaches, visible even when
+        // the boss's hands are off-screen.
+        static Transform groundT; static Renderer groundR;
+        static float groundLife, groundDuration; static bool groundOn;
+        static Vector3 groundPoint; static float groundRadius;
+
+        static void EnsureGroundTelegraph()
+        {
+            if (groundT != null) return;
+            var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            Object.Destroy(go.GetComponent<Collider>());
+            go.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            var r = go.GetComponent<Renderer>();
+            var baseMat = Prims.SharedAdditive();
+            var mat = baseMat != null ? new Material(baseMat) : Prims.Unlit(new Color(1f, 0.25f, 0.1f));
+            Prims.SetAnyTexture(mat, Prims.SoftCircle());
+            r.sharedMaterial = mat;
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            go.SetActive(false);
+            groundT = go.transform; groundR = r;
+        }
+
+        public static void GroundTelegraphStart(Vector3 point, float radius, float duration)
+        {
+            EnsureTicker(); EnsureGroundTelegraph();
+            groundPoint = point; groundRadius = Mathf.Max(0.5f, radius);
+            groundDuration = Mathf.Max(0.01f, duration);
+            groundLife = groundDuration;
+            groundOn = true;
+            groundT.gameObject.SetActive(true);
+        }
+
+        public static void GroundTelegraphCancel()
+        {
+            groundOn = false;
+            if (groundT != null) groundT.gameObject.SetActive(false);
+        }
+
+        static void TickGroundTelegraph(float dt)
+        {
+            if (!groundOn) return;
+            groundLife -= dt;
+            if (groundLife <= 0f) { GroundTelegraphCancel(); return; }
+            float grow = 1f - Mathf.Clamp01(groundLife / groundDuration); // 0 at start, 1 at impact
+            float pulse = 0.8f + 0.2f * Mathf.Sin(Time.time * Mathf.Lerp(8f, 20f, grow));
+            groundT.position = groundPoint + Vector3.up * 0.02f;
+            groundT.localScale = Vector3.one * groundRadius * 2f * pulse;
+            var c = new Color(1.3f, 0.3f, 0.12f, Mathf.Lerp(0.3f, 0.8f, grow));
+            block.Clear();
+            block.SetColor("_Color", c); block.SetColor("_TintColor", c); block.SetColor("_BaseColor", c);
+            groundR.SetPropertyBlock(block);
         }
 
         // ---------------- shockwave ring (outer + a fainter, delayed inner ring) ----------------

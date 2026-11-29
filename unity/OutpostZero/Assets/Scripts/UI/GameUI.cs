@@ -39,6 +39,11 @@ namespace OutpostZero
         const float DamageFlashDuration = 0.3f;
         readonly List<(TuneSpec spec, Text text)> tuneRows = new List<(TuneSpec, Text)>();
 
+        // ---------- settings screen ----------
+        GameObject settings;
+        Slider speedSlider;
+        Text speedValueText;
+
         void Awake() { I = this; font = Prims.UIFont(); Build(); }
 
         // ---------- tiny builders ----------
@@ -125,7 +130,8 @@ namespace OutpostZero
             title.supportRichText = true;
             Txt("Sub", menu.transform, "Shoot the red numbered gates until\nthey turn blue, then run through them.\nGrab crates and take down the boss.", 34, new Color(1, 1, 1, 0.85f), TextAnchor.MiddleCenter, new Vector2(0, 0.42f), new Vector2(1, 0.58f), Vector2.zero, Vector2.zero);
             Btn("Play", menu.transform, "PLAY", Palette.Orange, new Vector2(0, -150), new Vector2(420, 130), () => GameManager.I.StartRun());
-            Btn("Tune", menu.transform, "TUNE", Palette.TealDark, new Vector2(0, -300), new Vector2(300, 100), ShowTuning);
+            Btn("Settings", menu.transform, "SETTINGS", Palette.TealDark, new Vector2(-160, -300), new Vector2(280, 100), ShowSettings);
+            Btn("Tune", menu.transform, "TUNE", Palette.TealDark, new Vector2(160, -300), new Vector2(280, 100), ShowTuning);
 
             // End
             end = Img("End", root, new Color(0.04f, 0.06f, 0.07f, 0.75f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
@@ -139,6 +145,7 @@ namespace OutpostZero
 
             BuildSelect(root);
             BuildTuning(root);
+            BuildSettings(root);
             damageFlash = Img("DamageFlash", root, new Color(0.75f, 0.05f, 0.05f, 0f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             damageFlash.raycastTarget = false;
             menu.SetActive(false);
@@ -190,6 +197,7 @@ namespace OutpostZero
             if (menu != null) menu.SetActive(false);
             if (end != null) end.SetActive(false);
             if (tuning != null) tuning.SetActive(false);
+            if (settings != null) settings.SetActive(false);
             if (select != null) select.SetActive(true);
             HideMissionBanner();
             heroIndex = CharacterStage.SavedIndex();
@@ -241,6 +249,7 @@ namespace OutpostZero
             if (select != null) select.SetActive(false);
             if (stage != null) stage.Hide();
             if (tuning != null) tuning.SetActive(false);
+            if (settings != null) settings.SetActive(false);
             if (hud != null) hud.SetActive(true);
             HideMissionBanner();
             menu.SetActive(true); end.SetActive(false);
@@ -251,6 +260,7 @@ namespace OutpostZero
             if (select != null) select.SetActive(false);
             if (stage != null) stage.Hide();
             if (tuning != null) tuning.SetActive(false);
+            if (settings != null) settings.SetActive(false);
             if (hud != null) hud.SetActive(true);
             menu.SetActive(false); end.SetActive(false);
         }
@@ -615,6 +625,7 @@ namespace OutpostZero
             if (end != null) end.SetActive(false);
             if (select != null) select.SetActive(false);
             if (stage != null) stage.Hide();
+            if (settings != null) settings.SetActive(false);
             HideMissionBanner();
             RefreshTuningValues();
             RefreshHapticsButton();
@@ -647,6 +658,78 @@ namespace OutpostZero
         void HideTuning()
         {
             tuning.SetActive(false);
+            ShowMenu();
+        }
+
+        // ================= Settings screen =================
+        // Player-facing panel (unlike TUNE, which stays the debug panel) - currently just the run-speed
+        // slider, reachable straight from the main menu.
+        void BuildSettings(Transform root)
+        {
+            settings = Img("Settings", root, new Color(0.04f, 0.06f, 0.07f, 0.95f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
+            Txt("Title", settings.transform, "SETTINGS", 56, new Color(0.22f, 0.82f, 0.82f), TextAnchor.MiddleCenter, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -120), new Vector2(0, -30));
+            var back = Img("Back", settings.transform, Palette.TealDark, new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -120), new Vector2(190, -30));
+            back.gameObject.AddComponent<Button>().onClick.AddListener(HideSettings);
+            Txt("Label", back.transform, "BACK", 32, Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+            speedValueText = Txt("SpeedLabel", settings.transform, "SPEED 1.00x", 38, Color.white, TextAnchor.MiddleCenter, new Vector2(0, 0.5f), new Vector2(1, 0.5f), new Vector2(60, 60), new Vector2(-60, 140));
+            speedSlider = BuildSlider("SpeedSlider", settings.transform, new Vector2(0, 0.5f), new Vector2(1, 0.5f), new Vector2(60, -40), new Vector2(-60, 40),
+                Settings.MinSpeedMult, Settings.MaxSpeedMult, Settings.SpeedMult);
+            speedSlider.onValueChanged.AddListener(OnSpeedSliderChanged);
+            Txt("SpeedHint", settings.transform, "RUN SPEED", 26, new Color(1f, 1f, 1f, 0.6f), TextAnchor.MiddleCenter, new Vector2(0, 0.5f), new Vector2(1, 0.5f), new Vector2(60, -110), new Vector2(-60, -70));
+            RefreshSpeedLabel();
+
+            settings.SetActive(false);
+        }
+
+        /// <summary>Builds a plain horizontal Slider from the same Img/Rect primitives as the rest of the
+        /// UI (Background + Fill Area/Fill + Handle Slide Area/Handle) - mirrors Unity's default slider
+        /// hierarchy so Slider's own UpdateVisuals keeps driving fill width and handle position.</summary>
+        Slider BuildSlider(string n, Transform p, Vector2 aMin, Vector2 aMax, Vector2 oMin, Vector2 oMax, float min, float max, float value)
+        {
+            var r = Rect(n, p, aMin, aMax, oMin, oMax);
+            var slider = r.gameObject.AddComponent<Slider>();
+            Img("Background", r, new Color(1f, 1f, 1f, 0.15f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            var fillArea = Rect("Fill Area", r, Vector2.zero, Vector2.one, new Vector2(8, 10), new Vector2(-8, -10));
+            var fill = Img("Fill", fillArea, Palette.Orange, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            var handleArea = Rect("Handle Slide Area", r, Vector2.zero, Vector2.one, new Vector2(10, 0), new Vector2(-10, 0));
+            var handle = Img("Handle", handleArea, Color.white, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-22, -22), new Vector2(22, 22));
+            slider.fillRect = fill.rectTransform;
+            slider.handleRect = handle.rectTransform;
+            slider.targetGraphic = handle;
+            slider.direction = Slider.Direction.LeftToRight;
+            slider.minValue = min; slider.maxValue = max; slider.value = value;
+            return slider;
+        }
+
+        void OnSpeedSliderChanged(float v)
+        {
+            Settings.SpeedMult = v;
+            RefreshSpeedLabel();
+        }
+
+        void RefreshSpeedLabel()
+        {
+            if (speedValueText != null) speedValueText.text = "SPEED " + Settings.SpeedMult.ToString("0.00") + "x";
+        }
+
+        public void ShowSettings()
+        {
+            if (menu != null) menu.SetActive(false);
+            if (hud != null) hud.SetActive(false);
+            if (end != null) end.SetActive(false);
+            if (select != null) select.SetActive(false);
+            if (stage != null) stage.Hide();
+            if (tuning != null) tuning.SetActive(false);
+            HideMissionBanner();
+            if (speedSlider != null) speedSlider.value = Settings.SpeedMult;
+            RefreshSpeedLabel();
+            settings.SetActive(true);
+        }
+
+        void HideSettings()
+        {
+            settings.SetActive(false);
             ShowMenu();
         }
     }
