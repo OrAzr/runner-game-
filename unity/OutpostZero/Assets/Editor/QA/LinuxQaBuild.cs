@@ -130,7 +130,7 @@ namespace OutpostZero.EditorTools
             "Universal Render Pipeline/Particles/Unlit"
         };
 
-        static void IncludeRuntimeShaders()
+        internal static void IncludeRuntimeShaders()
         {
             var graphics = LoadGraphicsSettings();
             if (graphics == null)
