@@ -50,6 +50,7 @@ namespace OutpostZero
             new CrateDef(70, 3.3f, WeaponType.Shotgun, 6),
         };
         public List<BarrelDef> barrels = new List<BarrelDef>();
+        public LevelTheme theme = LevelTheme.Default();   // lighting/fog/ground + roadside prop set (see Core/LevelTheme.cs)
     }
 
     /// <summary>Data-driven level table: one hand-tuned entry per level for the first Designed levels
@@ -106,6 +107,7 @@ namespace OutpostZero
         static LevelConfig QaLevel() => new LevelConfig
         {
             runSpeed = 6.2f, bossDistance = 150f, bossHp = 20f, bossSpeed = 2.4f, bossStartGap = 8.0f, squadCap = 120,
+            theme = LevelTheme.RuinedDusk(),   // QA shows level 1's look
             gates = new List<GateDef> {
                 new GateDef(20, "+3", "+2"), new GateDef(60, "+2", "+3"), new GateDef(100, "+4", "+2"),
             },
@@ -140,6 +142,7 @@ namespace OutpostZero
         static LevelConfig Level1() => new LevelConfig
         {
             runSpeed = 7.56f, bossDistance = 242f, bossHp = 850f, bossSpeed = 2.4f, bossStartGap = 8.0f, squadCap = 40,
+            theme = LevelTheme.RuinedDusk(),
             gates = new List<GateDef> {
                 new GateDef(22, "+3", "+2"), new GateDef(61, "+2", "#-6"), new GateDef(105, "+4", "+2"),
                 new GateDef(149, "#-8", "+3"), new GateDef(193, "+3", "x2"),
