@@ -165,6 +165,7 @@ namespace OutpostZero
         const float InnerRingDelay = 0.1f, InnerRingScale = 0.55f, InnerRingAlphaMul = 0.55f;
         static Transform[] ringT; static Renderer[] ringR;
         static Vector3[] ringPoint; static bool[] ringFaint, ringQueued; static float[] ringAge, ringDelay;
+        static float[] ringScaleStart, ringScaleEnd, ringDuration;
         static int ringCursor;
         static Material ringMat;
 
@@ -178,6 +179,7 @@ namespace OutpostZero
             ringT = new Transform[RingCount]; ringR = new Renderer[RingCount];
             ringPoint = new Vector3[RingCount]; ringFaint = new bool[RingCount]; ringQueued = new bool[RingCount];
             ringAge = new float[RingCount]; ringDelay = new float[RingCount];
+            ringScaleStart = new float[RingCount]; ringScaleEnd = new float[RingCount]; ringDuration = new float[RingCount];
             for (int i = 0; i < RingCount; i++)
             {
                 var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
@@ -191,18 +193,23 @@ namespace OutpostZero
             }
         }
 
-        static void SpawnRing(Vector3 point, bool faint, float delay)
+        static void SpawnRing(Vector3 point, bool faint, float delay, float scaleStart, float scaleEnd, float duration)
         {
             int i = ringCursor; ringCursor = (ringCursor + 1) % RingCount;
             ringPoint[i] = point; ringFaint[i] = faint; ringDelay[i] = delay; ringAge[i] = 0f; ringQueued[i] = true;
+            ringScaleStart[i] = scaleStart; ringScaleEnd[i] = scaleEnd; ringDuration[i] = duration;
             ringT[i].gameObject.SetActive(delay <= 0f);
         }
 
-        public static void Shockwave(Vector3 point)
+        public static void Shockwave(Vector3 point) => Shockwave(point, RingStart, RingEnd, RingDuration);
+
+        /// <summary>Parameterized variant so other callers (e.g. the barrel explosion) can size their own
+        /// ring without retuning the boss slam's RingStart/RingEnd/RingDuration defaults above.</summary>
+        public static void Shockwave(Vector3 point, float startScale, float endScale, float duration)
         {
             EnsureTicker(); EnsureRing();
-            SpawnRing(point, false, 0f);
-            SpawnRing(point, true, InnerRingDelay);
+            SpawnRing(point, false, 0f, startScale, endScale, duration);
+            SpawnRing(point, true, InnerRingDelay, startScale, Mathf.Lerp(startScale, endScale, InnerRingScale), duration);
             Flash(point);
         }
 
@@ -216,12 +223,12 @@ namespace OutpostZero
                 if (ringAge[i] < ringDelay[i]) continue;
                 if (!ringT[i].gameObject.activeSelf) ringT[i].gameObject.SetActive(true);
                 float t = ringAge[i] - ringDelay[i];
-                if (t >= RingDuration) { ringT[i].gameObject.SetActive(false); ringQueued[i] = false; continue; }
-                float u = Mathf.Clamp01(t / RingDuration);
+                float duration = ringDuration[i];
+                if (t >= duration) { ringT[i].gameObject.SetActive(false); ringQueued[i] = false; continue; }
+                float u = Mathf.Clamp01(t / duration);
                 float eased = 1f - (1f - u) * (1f - u); // ease-out: fast expansion, slowing near the end
-                float endScale = ringFaint[i] ? Mathf.Lerp(RingStart, RingEnd, InnerRingScale) : RingEnd;
                 ringT[i].position = ringPoint[i] + Vector3.up * 0.03f;
-                ringT[i].localScale = Vector3.one * Mathf.Lerp(RingStart, endScale, eased);
+                ringT[i].localScale = Vector3.one * Mathf.Lerp(ringScaleStart[i], ringScaleEnd[i], eased);
                 float alphaMul = ringFaint[i] ? InnerRingAlphaMul : 1f;
                 var c = new Color(1f, 0.8f, 0.5f, (1f - u) * alphaMul);
                 block.Clear();
