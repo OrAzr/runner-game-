@@ -8,28 +8,38 @@ Drag left or right to steer. The shield button is Rook's Shield Wall. Tap **Play
 
 ![Outpost Zero title screen](screenshots/01-title.png)
 
-## Project status & workflow (Nov 28, 2026)
+## Project status & workflow (checkpoint: Nov 29, 2026, post round 6)
 
 ### Overview
-- Outpost Zero: Squad Rush is a Unity 2022.3 squad runner in the style of Last War, for iOS and Android.
-- Features: counter gates, a growing squad, zombies, a boss fight and an end screen.
-- Heroes: Rook is the starting hero. Scout and Heavy are planned locked unlocks.
+- Outpost Zero (also "Outpost Zero: Squad Rush") is a Last War-style 3D squad runner for iOS and Android, built in Unity 2022.3.62f1 on the Built-in Render Pipeline (not URP - Packages/manifest.json has no render-pipelines package; materials are Standard/Unlit/additive shaders via Prims).
+- Steer Rook's squad up the road, shoot numbered gates, fight zombie packs, pick up gift-box weapon crates and barrels, and fight an end-of-level boss.
+- Heroes: Rook is the starting hero. Scout and Heavy remain planned locked unlocks.
 - Weapons: rifle, shotgun, flamethrower.
-- Art pipeline: models from Meshy, cleaned up in Blender, animated with Mixamo.
+- Art pipeline: Meshy image-to-3D (or Meshy GLB) models, cleaned up and decimated in Blender, animated with Mixamo-style rigs.
 
-### Current state
-- main at ec8e88a = TestFlight build 23.
-- Modeled: Rook, the three weapons and the squad soldiers.
-- Soldiers look distinct, run as a fluid crowd, and hold their guns forward correctly.
-
-### Open issue
-- Rook's rifle is wrong: it sticks out sideways in gameplay and floats at head height on the hero select screen.
-- Cause: the rifle is attached to the animated hand bone and rotated in code, so every fixed angle lands wrong on some frame.
-- PR #22 was closed without merging and branch fix/rook-rifle-v2 is abandoned.
-- Agreed next step (not started): bake the rifle into Rook's model in Blender (two-handed hold, pointing forward, fixed to the chest bone), approve front and side renders, then swap the model into the game in one PR.
+### Current state (PR #34 / feature/round6, merged into main at 0637ce8, 2026-11-29)
+- Modeled and in-game: Rook, the three weapons, the squad soldiers, zombies and the boss.
+- Shot-open barrels no longer grant recruits or show a green +N label; they still deal a 4.5 m blast that kills nearby zombies. Walking into a standing barrel is still a mild squad penalty that does not stop the run.
+- The Meshy gift box (weapon crate) lost its blown-out whole-model emissive pulse in favor of a readable additive gold/white star-sparkle ring at gameplay distance.
+- The boss's slams and lunges now reliably land damage on the squad, and its authored HP was raised (~1.77x) to stay challenging at that lower per-hit cost.
+- The last pre-boss charging zombie horde now spawns already running at full size and speed, rather than idling small and then suddenly snapping to full speed near the squad.
 
 ### To do
-- Models for the zombies, the boss, Scout and Heavy.
+- Models for Scout and Heavy (still locked/unimplemented heroes).
+- Scene environment upgrade (ruined building, wrecked car, watchtower, billboard, crashed helicopter; dusk lighting; cracked road; sandbags and fires) is planned but not started, pending Or's approval. Planned integration point is a new `RoadsideProps.cs` placing the five Meshy props.
+- Last War study ideas, future and not started: boss danger zones, stronger Last-War-style damage-number presentation (basic `-N` popups already exist), shorter levels, and a new camera.
+
+### Round history (merged)
+- [PR #32](https://github.com/OrAzr/runner-game-/pull/32) "Upright barrels, tighter squad, original audio, level start/win lines" (merged 2026-11-29): Y-up barrels at ~1.9 m, a tighter squad formation, 25 original audio clips with a pooled AudioManager, and a mission-start banner plus victory lines.
+- [PR #33](https://github.com/OrAzr/runner-game-/pull/33) "Barrel explosions, speed setting, Meshy gift box, tougher boss" (merged 2026-11-29): upright barrel lids, 4.5 m barrel explosions with a proper fireball, ~22% faster run speed plus a Settings speed slider, the Meshy gift box stood up and yawed to face the squad, and the first ComputeHp/slam-cadence/enrage pass on the boss.
+- [PR #34](https://github.com/OrAzr/runner-game-/pull/34) "Round 6: barrel blast only, gift box sparkles, harder boss, last horde fix" (merged 2026-11-29, merge commit `0637ce8`): removed the barrel recruit reward (blast kept), replaced the gift box's blown-out emissive pulse with a readable sparkle ring, made boss slams/lunges actually land and raised authored boss HP (~1.77x) to compensate, and fixed the last pre-boss horde spawning small/slow and then snapping to full speed.
+
+### Known caveats
+- Headless Linux QA runs in software GL (Mesa llvmpipe), typically ~8-10 fps - not representative of an iPhone.
+- Recent lean QA only ran at 1170x2532; 1080x1920 was not run.
+- Haptics are iOS-only and still untested on a physical device (the typecheck project never defines `UNITY_IOS`, so only the no-op path compiles).
+- Rook's Shield Wall (`Rook.ShieldActive`) blocks all `SquadController.Lose` calls, including boss slam damage.
+- Guns are mounted at the chest with an explicit aim basis (`WeaponMount` + `ArmIk`); they are never parented to a hand bone.
 
 ### Concept art
 ![Heroes lineup concept](docs/concept-art/heroes-lineup-concept.jpg)
@@ -57,17 +67,18 @@ Drag left or right to steer. The shield button is Rook's Shield Wall. Tap **Play
 - QA runs locally, never on the iOS build. iOS builds are never run locally.
 - Batch fixes into one PR per iOS build.
 - Never commit Unity noise: Packages/manifest.json, ProjectSettings, packages-lock.json, *.meta.
-- Screenshots are reviewed by eye on zoomed crops, not with automated metrics.
+- Screenshots are reviewed by eye on zoomed crops, not with automated metrics. Screenshots go to Or before any game-code PR.
+- Agents must ask before opening a PR, unless Or explicitly requested that PR.
 - Project guidelines live in [AGENTS.md](AGENTS.md).
 
 #### Local QA at phone sizes
 - Unity 2022.3.62f1 is installed on the dev box at /home/box/Unity/2022.3.62f1 (headless Linux).
-- Script: /workspace/qa/run_qa.sh <branch> [WxH ...]. It fetches and checks out the branch, overlays the QA helpers from /workspace/qa/helpers (LinuxQaBuild.cs, QaShotRunner.cs), builds a StandaloneLinux64 player (never iOS), then runs it under Xvfb with software GL (Mesa llvmpipe) once per screen size.
-- Screen sizes: 1170x2532 (iPhone) and 1080x1920 (Android). Default is both.
+- Script: /workspace/qa/run_qa.sh <branch> [WxH ...]. It force-resets the QA repo (default /workspace/rg-main) to origin/<branch> - push before every run - overlays the QA helpers from /workspace/qa/helpers (LinuxQaBuild.cs, QaShotRunner.cs), builds a StandaloneLinux64 player (never iOS), then runs it under Xvfb with software GL (Mesa llvmpipe) once per screen size.
+- Screen sizes: 1170x2532 (iPhone) and 1080x1920 (Android). Default is both; lean QA for day-to-day iteration is 1170x2532 only, with just the frames relevant to the change. A full two-size pass is for pre-PR when requested.
 - Capture: QaShotRunner.cs drives a short QA-only level inside the player (started with -qaShots -qaOut <dir>) and saves a screenshot at fixed moments. A DONE marker file is written when it finishes.
-- Output folder pattern: /workspace/qa/<branch with / replaced by _>/<size>/ (for example /workspace/qa/fix_gun-mount/1170x2532/).
+- Output folder pattern: /workspace/qa/<branch with / and spaces replaced by _>[_tag]/<size>/ (for example /workspace/qa/fix_gun-mount/1170x2532/). Optional env vars: `QA_TAG` suffixes the output directory, `QA_EXTRA_ARGS` is appended to the player command (for example `-qaOnly giftbox`).
 - Frame names: 01-select, 02-menu, 03/04/05-tuning-*, 06-early-road, 07-gate-pass, 08-zombie-combat, 09-boss-arrival, 10-boss-fight-*, 11-end-screen, 12-burst-*, 12b-rook-side-*, 12c-rook-behind-*, 13-squad-03, 14-squad-10, 15-squad-20, 16-squad-40.
-- Example:
+- Example (lean, one size):
 ```bash
 git fetch origin <branch>:refs/remotes/origin/<branch>
 env -u UNITY_LICENSE /workspace/qa/run_qa.sh <branch> 1170x2532
@@ -84,7 +95,7 @@ cd unity/OutpostZero/Tools/typecheck && dotnet build
 
 ## Open the Unity project
 
-The Unity draft lives in [`unity/OutpostZero/`](unity/OutpostZero/) (editor version **2022.3.50f1**; Unity 6 should also open it). It has not been opened in the editor yet. All art is placeholder geometry built from code, and the main scene is generated on first open.
+The Unity project lives in [`unity/OutpostZero/`](unity/OutpostZero/) (editor version **2022.3.62f1**, Built-in Render Pipeline; Unity 6 should also open it). Rook, the three weapons, the squad soldiers, zombies, the boss, barrels and the gift box all have Meshy-sourced models wired in; the main scene is generated on first open.
 
 1. Install [Unity Hub](https://unity.com/download) and **Unity 2022.3 LTS**, with **Android Build Support** and/or **iOS Build Support** if you want device builds.
 2. Unity Hub → **Add** → **Add project from disk** → select the `unity/OutpostZero` folder. The first import builds `Library/` and takes a few minutes.
@@ -105,7 +116,10 @@ Android and iOS build steps are in [`unity/OutpostZero/README.md`](unity/Outpost
 | `web-src/` | Prototype source. No `node_modules` in git. |
 | `audio/` | Original synthesized audio: `wav/`, `ogg/`, `mp3/`. |
 | `audio-src/synth.py` | Sound generator. |
-| `unity/OutpostZero/` | Unity project. |
+| `unity/OutpostZero/` | Unity project (Assets/Scripts by area: Core, World, Squad, Enemies, Combat, Audio, UI, QA; Assets/Editor for build/import tooling; Assets/Resources/Models for runtime art). |
+| `art-source/meshy/` | Raw Meshy sources (barrel, enemies, giftbox, weapons) before Blender cleanup. |
+| `tools/blender/` | Weapon normalize scripts (e.g. `normalize_weapon.py`). |
+| `docs/` | `TUNING.md`, `LEVEL_RULES.md`, `IOS_BUILD.md`, and `concept-art/`. |
 | `screenshots/` | Prototype screenshots (1080×1920). |
 
 Rebuild the web bundle from `web-src/`:
@@ -118,4 +132,4 @@ Regenerate the wav files with `python3 audio-src/synth.py audio/wav` (needs nump
 
 ## Credits
 
-Weapon models (rifle, shotgun, flamethrower) generated with [Meshy AI](https://www.meshy.ai/).
+Models (rifle, shotgun, flamethrower, Rook, soldiers, zombies, boss, reward barrel, gift box) generated with [Meshy AI](https://www.meshy.ai/) and cleaned up in Blender. Original audio credits are in `unity/OutpostZero/Assets/Audio/CREDITS.txt`.

@@ -7,10 +7,27 @@ Guidelines for how Claude Code and the manager/tester work together on Outpost Z
 - The manager/tester (Grok bot) does all builds, QA, screenshots, and visual approval.
 - No Cursor.
 - Screenshots go to Or before any PR is opened.
+- Agents must ask before opening a PR, unless Or explicitly requested that PR.
+
+### Key scripts
+- Gameplay/level: `World/LevelBuilder.cs`, `Squad/SquadController.cs`, `World/WeaponCrate.cs`, `World/RewardBarrel.cs`, `Enemies/Boss.cs`, `Enemies/Zombie.cs`.
+- Core/config: `Core/GameManager.cs`, `Core/LevelConfig.cs`, `Core/Settings.cs`, `Core/Tuning.cs`.
+- Combat: `Combat/AutoShooter.cs`, `Combat/WeaponMount.cs`.
+- Audio/UI: `Audio/AudioManager.cs`, `UI/GameUI.cs`.
+- Editor/import tooling: `Editor/OutpostSceneBuilder.cs` (builds the main scene), `Editor/BarrelModelImport.cs`, `Editor/EnemyModelImport.cs`, `Editor/GiftBoxModelImport.cs`, `Editor/HeroModelImport.cs`, `Editor/SoldierModelImport.cs`, `Editor/WeaponModelImport.cs`, `Editor/IosBuild.cs`.
 
 ### Lean QA
 - Scope QA to the current phase: 1170x2532 only, and only the frames relevant to the change being tested.
 - Full two-size QA (1170x2532 and 1080x1920) only before a PR.
+- The recent round-6 lean QA only ran 1170x2532; 1080x1920 was not run.
+
+### Speed setting
+- Core/Settings.cs holds the player-facing run-speed multiplier: range 0.75x-1.5x, default 1.0,
+  persisted in PlayerPrefs under `outpostzero.speedMult`. It multiplies every authored
+  `LevelConfig.runSpeed` (applied in `SquadController.Update`).
+- Shipped L1 `runSpeed` is 7.56 (~22% faster than the original 6.2); `QaLevel` is unchanged at 6.2.
+- This is a separate store from the in-game TUNE debug panel (`outpostzero.tuning`, see
+  docs/TUNING.md) - Settings.cs never shares a key with Tuning.cs.
 
 ### Keep Claude usage low
 - Sonnet by default.
@@ -39,20 +56,60 @@ Guidelines for how Claude Code and the manager/tester work together on Outpost Z
   (`|x| <= roadHalfWidth - 1.2`). LevelConfig.barrels (a List<BarrelDef>: distance, x, hp, recruits) holds
   2-4 per level (2 on QaLevel, never more than 4 on a real level); LevelBuilder spawns them under a
   "Barrels" root.
-- HP and recruit reward both scale with level: HP 24 (L1/Qa) up to 55-60 (late), recruits 6 (L1/Qa) up to 15
-  (late) - see the Designed-level table in Levels.cs for the exact per-level numbers.
-- Shot open (bullets or flame), it explodes and the recruits fly a short arc (Soldier.ArriveFrom) into the
-  squad's formation, clamped to squadCap and to SquadController.MaxVisible for rendered bodies. Left
-  standing, the squad running into it is a mild obstacle instead: `Lose(Max(2, Ceil(Count*0.05)), "barrel")`,
-  no recruits granted, and it does not stop the squad's forward run.
+- As of round 6 (PR #34), shot-open barrels no longer grant recruits and show no green +N label - they
+  just explode (4.5 m blast, `ExplosionKill`, kills nearby zombies via fireball / delayed grey smoke /
+  shockwave / fling). `BarrelDef.recruits` can remain in data unused; nothing reads it for the shot-open
+  path anymore. Left standing, the squad running into it is still a mild obstacle:
+  `Lose(Max(2, Ceil(Count*0.05)), "barrel")` (`ContactPenalty`) - no recruits, no wipe, does not stop the run.
 - Visual is `ApplyModel(Transform)`, built under a child named "Visual": loads the Meshy model at
   Resources/Models/Barrel/barrel (raw GLB in art-source/meshy/barrel/) if present, normalizing its
   scale/position/rotation defensively and wiring a runtime Standard material off the sibling
   barrel.png/barrel_n.png/barrel_ms.png (albedo/normal/metallic-smoothness), falling back to the old
   procedural red/orange cylinder placeholder (steel bands + hazard stripe) otherwise - no gameplay code
-  depends on which one renders. Import settings live in Editor/BarrelModelImport.cs (mirrors
+  depends on which one renders. Lid sits on local +Y, drum is ~1.9 m tall (a 180 deg X flip in the FBX was
+  needed to get the lid onto +Y). Import settings live in Editor/BarrelModelImport.cs (mirrors
   WeaponModelImport.cs): no animation, materialImportMode None (the runtime material always replaces the
-  embedded one), 1024 max texture.
+  embedded one), 1024 max texture, decimation target ~8k tris / 1K textures.
+
+### Gift box (weapon crate)
+- World/WeaponCrate.cs. Meshy "Starforged Cache" model, ~8k tris, 1K PBR textures, lid on local +Y, star
+  facing the squad. Spins 90 deg/s on Y and bobs; the weapon name label (e.g. SHOTGUN) stays.
+- The whole-model emissive pulse was removed (round 6, PR #34) - it read as a blown-out yellow cube on
+  device. In its place, additive gold/white sharp-star twinkles sit in a flat 0.9-1.2 m horizontal ring at
+  mid-height (startSize ~0.10-0.24, rate 16), each blink holding on for about half of a 0.6-1.0 s particle
+  life, tuned to stay readable at gameplay distance.
+- Import/export gotchas: do not use a longest-axis-to-+Y heuristic on this model (width slightly exceeds
+  height, which lays it on its side). Correct Blender FBX export is `bake_space_transform=False`,
+  `axis_up=Y`, `axis_forward=-Z`, with the lid already on local +Y - `bake_space_transform=True` remaps
+  verts and leaves a stray +90 deg X on the node, which then fights WeaponCrate zeroing localRotation.
+  Unity's FBX importer applies a Z flip on top, so WeaponCrate yaws the model 180 deg on Y so the star
+  faces the squad (camera looks from -Z). Import settings live in Editor/GiftBoxModelImport.cs (mirrors
+  BarrelModelImport.cs): `_n` imported as normal, `_ms` as metallic-smoothness, 1024 max texture,
+  decimation target ~8k tris / 1K textures.
+
+### Boss fight
+- Scripts/Enemies/Boss.cs. `ComputeHp(authoredHp, squadCount) = authoredHp + max(0, squadCount - designCap) * 15`,
+  where `designCap = level.squadCap / squadCapMult`. L1 authored cap is 40, authored HP is 850 (raised
+  ~1.77x from 480 in round 6, PR #34, once slams/lunges were fixed to actually land). Slam cadence is
+  1.4 s, standoff 5 m, impact ~8% of current squad count (min 2 if count<=15 else min 3). Enrage under 30%
+  HP: cadence x0.72, slam damage x1.35, +35% lunge chance.
+- Impacts are centered on the squad (FrontZ); in-flight slams/lunges are not cancelled by a standoff
+  flicker; lunges apply damage when they reach or pass closest approach (a prior `u>=1` check inside the
+  `lungeT<outEnd` gate never fired, so lunges used to whiff).
+- `Rook.ShieldActive` still blocks all `SquadController.Lose`, including boss slam/lunge damage.
+- Headless-QA reference numbers from the round-6 tune: 40 vs 850 HP -> 14.26 s, 40 -> 16 survivors (60%),
+  Victory, slams=4 lunges=4. Below cap, 20 vs 850 lost (20 -> 0, boss left with ~410 HP). Over cap, 60 vs
+  1150 HP -> 60 -> 20 survivors (67%), Victory.
+
+### Last horde (pre-boss charging pack)
+- The last charging zombie pack before the boss (moveSpeed >= 2.4; every level spawns 25 zombies at 2.4+
+  speed; on QaLevel it spawns at z=142) now spawns already in the Running state at full rate, with
+  aggroRange 90 m - it is full size and already closing distance before it enters view.
+- This replaced a bug where the pack idled at 0.4x Walking speed, looked small, then suddenly snapped to
+  Running at 30 m ("starts small and slow then suddenly runs and gets bigger"). The fix was in
+  `EnemyAnimator.Play`, which now re-applies a new `speedMultiplier` even when the requested clip is
+  already the active one. Ordinary walking packs still start at Walking, 1x speed - only the designated
+  last horde spawns pre-aggroed and running.
 
 ### Haptics
 - iOS-only feedback via Assets/Plugins/iOS/OZHaptics.mm (native UIFeedbackGenerator wrappers, extern "C",
