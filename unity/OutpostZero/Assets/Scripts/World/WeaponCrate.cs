@@ -166,36 +166,44 @@ namespace OutpostZero
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             var main = ps.main;
             main.loop = true;
-            main.prewarm = false;
+            main.prewarm = true; // ring is fully populated on the first frame, not fading in
             main.playOnAwake = false;
             main.duration = 1f;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.3f, 0.6f);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1.0f);
             main.startSpeed = 0f;
             main.startSize = new ParticleSystem.MinMaxCurve(0.10f, 0.24f);
             main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.82f, 0.3f), Color.white);
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
-            main.maxParticles = 20; // headroom above rate(14) * max lifetime(0.6s) = 8.4
-            var em = ps.emission; em.rateOverTime = 14f;
+            main.maxParticles = 28; // headroom above rate(16) * max lifetime(1.0s) = 16
+            var em = ps.emission;
+            em.enabled = true;
+            em.rateOverTime = 16f;
+            em.SetBursts(new[] { new ParticleSystem.Burst(0f, 8, 8, 1, 0f) }); // ring is populated the instant it plays
             var shape = ps.shape;
             shape.enabled = true;
             shape.shapeType = ParticleSystemShapeType.Donut; // ring, not a filled box around the mesh
             shape.radius = 1.05f;
             shape.donutRadius = 0.15f; // spawns across radius 0.9-1.2m
+            shape.rotation = new Vector3(90f, 0f, 0f); // Unity's donut lies in local XY by default; tip it flat into XZ so the ring wraps the box instead of standing up through it
             shape.position = new Vector3(0, ModelTargetHeight * 0.5f, 0); // ring at box mid-height
             var col = ps.colorOverLifetime;
             col.enabled = true;
             var g = new Gradient();
             g.SetKeys(
                 new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.2f), new GradientAlphaKey(0f, 0.4f), new GradientAlphaKey(0f, 1f) });
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.15f), new GradientAlphaKey(1f, 0.65f), new GradientAlphaKey(0f, 0.85f), new GradientAlphaKey(0f, 1f) });
             col.color = g;
             var sol = ps.sizeOverLifetime;
             sol.enabled = true;
+            // Pop up fast, hold at full size for half the life (so a still almost always catches it lit), then fade off.
             var sizeCurve = new AnimationCurve(
-                new Keyframe(0f, 0f), new Keyframe(0.2f, 1f), new Keyframe(0.4f, 0f), new Keyframe(1f, 0f));
+                new Keyframe(0f, 0f), new Keyframe(0.15f, 1f), new Keyframe(0.65f, 1f), new Keyframe(0.85f, 0f), new Keyframe(1f, 0f));
             sol.size = new ParticleSystem.MinMaxCurve(1f, sizeCurve);
-            Effects.PrepareRenderer(go.GetComponent<ParticleSystemRenderer>(), TwinkleMaterial());
+            var renderer = go.GetComponent<ParticleSystemRenderer>();
+            Effects.PrepareRenderer(renderer, TwinkleMaterial());
+            renderer.maxParticleSize = 1.5f; // don't let the viewport clamp these back down
             ps.Play(true);
+            Debug.Log($"[CRATE] twinkles playing={ps.isPlaying} count={ps.particleCount}");
         }
 
         void Update()
