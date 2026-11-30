@@ -5,19 +5,19 @@ using UnityEngine.UI;
 
 namespace OutpostZero
 {
-    /// <summary>Runtime-built uGUI: title menu, HUD (progress, weapon timer, boss HP, shield button), popups, end screen.</summary>
+    /// <summary>Runtime-built uGUI: title menu, HUD (progress, weapon timer, boss HP), popups, end screen.</summary>
     public class GameUI : MonoBehaviour
     {
         public static GameUI I { get; private set; }
-        static RectTransform shieldRect; static Canvas canvasStatic;
+        static Canvas canvasStatic;
 
         Canvas canvas; GameObject menu, hud, end, select, lockBadge, soonBanner;
         Image progressFill, bossFill, weaponFill; GameObject bossBar, weaponBox;
-        Text weaponName, bossHpText, shieldText, endTitle, endStats, endHeadline, popup, levelText;
+        Text weaponName, bossHpText, endTitle, endStats, endHeadline, popup, levelText;
         GameObject missionBanner; Image missionBannerBg; Text missionBannerText; float missionShowT = -1f;
         const float MissionBannerIn = 0.22f, MissionBannerHold = 1.3f, MissionBannerOut = 0.45f;
         const float MissionBannerTotal = MissionBannerIn + MissionBannerHold + MissionBannerOut;
-        Text heroName, heroRole, heroWeapon, heroSpecial; Image selectBtnImage; Button selectBtn; Text selectBtnLabel;
+        Text heroName, heroRole, heroWeapon; Image selectBtnImage; Button selectBtn; Text selectBtnLabel;
         Image[] rosterDots;
         RectTransform modelZone;
         CharacterStage stage;
@@ -109,10 +109,6 @@ namespace OutpostZero
             var bt = Img("Track", bossBar.transform, new Color(0, 0, 0, 0.6f), Vector2.zero, new Vector2(1, 0), Vector2.zero, new Vector2(0, 44));
             bossFill = Img("Fill", bt.transform, new Color(0.85f, 0.2f, 0.15f), Vector2.zero, Vector2.one, new Vector2(4, 4), new Vector2(-4, -4));
             bossBar.SetActive(false);
-            var shield = Img("ShieldButton", hud.transform, Palette.Teal, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-270, 50), new Vector2(-60, 270));
-            shield.gameObject.AddComponent<Button>().onClick.AddListener(() => GameManager.I.Squad.Rook.ActivateShield());
-            shieldRect = shield.rectTransform;
-            shieldText = Txt("Label", shield.transform, "SHIELD\nREADY", 32, Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             Txt("Hint", hud.transform, "Drag left / right to steer", 30, new Color(1, 1, 1, 0.75f), TextAnchor.MiddleCenter, new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 60), new Vector2(0, 110));
             popup = Txt("Popup", hud.transform, "", 72, Color.white, TextAnchor.MiddleCenter, new Vector2(0, 0.72f), new Vector2(1, 0.82f), Vector2.zero, Vector2.zero);
 
@@ -172,7 +168,6 @@ namespace OutpostZero
             heroName = Txt("Name", info.transform, "ROOK", 72, Color.white, TextAnchor.MiddleCenter, new Vector2(0, 1), new Vector2(1, 1), new Vector2(16, -110), new Vector2(-16, -16));
             heroRole = Txt("Role", info.transform, "COMMANDER", 36, Palette.Orange, TextAnchor.MiddleCenter, new Vector2(0, 1), new Vector2(1, 1), new Vector2(16, -170), new Vector2(-16, -110));
             heroWeapon = Txt("Weapon", info.transform, "WEAPON  ASSAULT RIFLE", 32, new Color(1, 1, 1, 0.92f), TextAnchor.MiddleCenter, new Vector2(0, 1), new Vector2(1, 1), new Vector2(16, -240), new Vector2(-16, -180));
-            heroSpecial = Txt("Special", info.transform, "SPECIAL  SHIELD WALL", 32, new Color(1, 1, 1, 0.92f), TextAnchor.MiddleCenter, new Vector2(0, 1), new Vector2(1, 1), new Vector2(16, -310), new Vector2(-16, -250));
             lockBadge = Rect("Lock", select.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-70, 40), new Vector2(70, 200)).gameObject;
             Img("ShackleL", lockBadge.transform, Color.white, new Vector2(0, 0.45f), new Vector2(0, 1), new Vector2(18, 0), new Vector2(34, -8));
             Img("ShackleR", lockBadge.transform, Color.white, new Vector2(1, 0.45f), new Vector2(1, 1), new Vector2(-34, 0), new Vector2(-18, -8));
@@ -216,7 +211,6 @@ namespace OutpostZero
             heroName.text = slot.name;
             heroRole.text = slot.role;
             heroWeapon.text = "WEAPON  " + slot.weapon;
-            heroSpecial.text = "SPECIAL  " + slot.special;
             bool open = slot.playable;
             if (lockBadge != null) lockBadge.SetActive(!open);
             if (soonBanner != null) soonBanner.SetActive(!open);
@@ -366,8 +360,6 @@ namespace OutpostZero
             bool bossUp = gm.Boss != null && gm.Boss.Alive;
             bossBar.SetActive(bossUp);
             if (bossUp) { bossFill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(gm.Boss.hp / gm.Boss.maxHp), 1); bossHpText.text = Mathf.Max(0, Mathf.CeilToInt(gm.Boss.hp)).ToString(); }
-            var rook = gm.Squad.Rook;
-            shieldText.text = rook.ShieldActive ? "SHIELD\nACTIVE" : rook.Cooldown > 0 ? $"SHIELD\n{Mathf.CeilToInt(rook.Cooldown)}s" : "SHIELD\nREADY";
             if (popupT > 0) { popupT -= Time.deltaTime; var c = popup.color; c.a = Mathf.Clamp01(popupT / 0.4f); popup.color = c; }
             if (popupPulse > 0f) { popupPulse = Mathf.Max(0f, popupPulse - Time.deltaTime * 4.5f); float sc = 1f + popupPulse * 0.35f; popup.transform.localScale = Vector3.one * sc; }
         }
@@ -411,14 +403,6 @@ namespace OutpostZero
                 if (selectOnModel && stage != null) stage.EndDrag();
                 selectDragging = false;
             }
-        }
-
-        /// <summary>True when a press at this screen X/Y lands on the shield button, so it doesn't start a steer drag.</summary>
-        public static bool PointerOverButton(float x)
-        {
-            if (shieldRect == null) return false;
-            Vector2 pos = Input.touchCount > 0 ? Input.GetTouch(0).position : (Vector2)Input.mousePosition;
-            return RectTransformUtility.RectangleContainsScreenPoint(shieldRect, pos, null);
         }
 
         // ================= Tuning screen =================
@@ -744,7 +728,7 @@ namespace OutpostZero
             var r = (RectTransform)transform;
             // Clamp01: Screen.safeArea has been observed to report a frame or two of stale/mismatched values
             // around iOS startup/orientation changes, which without clamping pushes this rect's anchor past
-            // the real screen edge - and every corner-anchored HUD element (e.g. the bottom-right shield
+            // the real screen edge - and every corner-anchored HUD element (e.g. a bottom-right
             // button) along with it, reading as "cut off" even though the element's own offsets are fine.
             r.anchorMin = new Vector2(Mathf.Clamp01(sa.xMin / Screen.width), Mathf.Clamp01(sa.yMin / Screen.height));
             r.anchorMax = new Vector2(Mathf.Clamp01(sa.xMax / Screen.width), Mathf.Clamp01(sa.yMax / Screen.height));

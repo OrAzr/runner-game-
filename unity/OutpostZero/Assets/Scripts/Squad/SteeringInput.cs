@@ -61,7 +61,7 @@ namespace OutpostZero
                 // it never moves the squad on its own frame, and capturing the CURRENT TargetX (not 0 or the
                 // squad's live x) means a re-grab can never yank the target to wherever the finger happens
                 // to land.
-                grabbed = !GameUI.PointerOverButton(px);
+                grabbed = true;
                 startPx = px;
                 startX = TargetX;
             }
@@ -76,8 +76,6 @@ namespace OutpostZero
             // Editor-only fallback, not the phone path: a constant world-units-per-second nudge.
             float k = Input.GetAxisRaw("Horizontal");
             if (Mathf.Abs(k) > 0.1f) TargetX += k * 8f * Time.deltaTime;
-
-            if (Input.GetKeyDown(KeyCode.Space)) GetComponent<HeroRook>()?.ActivateShield();
         }
     }
 }

@@ -254,11 +254,6 @@ namespace OutpostZero
 
         public void Lose(int n, string reason)
         {
-            if (Rook.ShieldActive)
-            {
-                Debug.Log("[SQUAD] lose n=" + n + " reason=blocked-shield" + " count=" + Count);
-                return;
-            }
             if (n <= 0) return;
             Count = Mathf.Max(0, Count - n);
             AudioManager.I?.Play(Sfx.SoldierLost, 0.75f, 1f, 0.06f);

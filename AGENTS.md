@@ -19,7 +19,9 @@ Guidelines for how Claude Code and the manager/tester work together on Outpost Z
 ### Lean QA
 - Scope QA to the current phase: 1170x2532 only, and only the frames relevant to the change.
 - Full two-size QA (1170x2532 and 1080x1920) only before a PR.
-- Offline screenshots: run the player with `-qaShots -qaOut <dir>` (QA/QaShotRunner.cs); a DONE marker is written when finished.
+- Offline screenshots: `tools/qa/run_mac_qa.sh [outdir] [w] [h]` builds the Mac player and runs it with `-qaShots -qaOut <dir>` (QA/QaShotRunner.cs); a DONE marker is written when finished.
+- Prefer `OFFSCREEN=1 tools/qa/run_mac_qa.sh`: renders to textures with no window (`-qaOffscreen`), so it works with the display asleep, at full 1170x2532. The windowed path stalls if the display sleeps (it uses `caffeinate`).
+- Offscreen UI needs a dedicated UI camera (`Camera.main` is null on character select); QaShotRunner renders every enabled camera per capture.
 
 ### Speed setting
 - Core/Settings.cs holds the player-facing run-speed multiplier: range 0.75x-1.5x, default 1.0,
@@ -96,7 +98,7 @@ Guidelines for how Claude Code and the manager/tester work together on Outpost Z
 - Impacts are centered on the squad (FrontZ); in-flight slams/lunges are not cancelled by a standoff
   flicker; lunges apply damage when they reach or pass closest approach (a prior `u>=1` check inside the
   `lungeT<outEnd` gate never fired, so lunges used to whiff).
-- `Rook.ShieldActive` still blocks all `SquadController.Lose`, including boss slam/lunge damage.
+- The Rook shield special was removed (nothing blocks `SquadController.Lose` now), so boss slam/lunge damage always lands.
 - Headless-QA reference numbers from the round-6 tune: 40 vs 850 HP -> 14.26 s, 40 -> 16 survivors (60%),
   Victory, slams=4 lunges=4. Below cap, 20 vs 850 lost (20 -> 0, boss left with ~410 HP). Over cap, 60 vs
   1150 HP -> 60 -> 20 survivors (67%), Victory.
@@ -116,10 +118,10 @@ Guidelines for how Claude Code and the manager/tester work together on Outpost Z
   DllImport("__Internal")) and Scripts/Core/Haptics.cs (the gameplay-facing wrapper; a no-op outside
   `#if UNITY_IOS && !UNITY_EDITOR`). Haptics.Init() is called from GameManager.Awake.
 - Call sites: Damageable.TakeDamage (ShotHit on bullet hits), AutoShooter's flame "toasted" tick
-  (ShotHit), Zombie.Die/OnHit (Kill, shield-contact Light), Boss.OnHit/TakeDamage/Die (Light per hit,
+  (ShotHit), Zombie.Die/OnHit (Kill), Boss.OnHit/TakeDamage/Die (Light per hit,
   Heavy per 10% HP threshold, Success+Heavy on death), Boss's slam impact block (Heavy),
   SquadController.Lose (Medium for 1-2 lost, Heavy for more) and ApplyGate (Success/Warning),
-  HeroRook.ActivateShield (Selection then Medium), WeaponCrate.Die (Success), GameManager.EndRun
+  WeaponCrate.Die (Success), GameManager.EndRun
   (Success/Error). The ON/OFF toggle lives in GameUI's tuning panel header, backed by Haptics.Enabled
   (PlayerPrefs "outpostzero.haptics").
 - Untested on a physical device - the typecheck project never defines UNITY_IOS, so this only compiles
