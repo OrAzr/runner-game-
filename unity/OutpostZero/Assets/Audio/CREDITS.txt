@@ -2,37 +2,15 @@ Outpost Zero audio credits
 ==========================
 
 Every clip in this folder is an original procedural synthesis written for
-Outpost Zero (Python/NumPy, generated 2026-11-29). No third-party samples,
-libraries of recordings, or copyrighted material were used. The project
-owners may ship these files with the game.
+Outpost Zero (Python/NumPy/SciPy). No third-party samples, libraries of
+recordings, or copyrighted material were used. The project owners may ship
+these files with the game.
+
+Regenerate everything with:  python3 tools/audio/generate_audio.py
+(deterministic; overwrites the files in this folder, same names/lengths).
+
+Round 7 rewrite (2026-11-30): every clip replaced. Layered transient + pitched
+body + tail instead of filtered noise; seamless loops (flame, squad fire, both
+music tracks); 128 BPM D-minor battle loop plus a denser boss layer.
 
 All files: 44.1 kHz, 16-bit PCM WAV, peak normalized to -1.2 dBFS.
-
-Replaced (same filenames, new performances):
-  music_battle_loop.wav     Stereo driving 16-bar loop, 128 BPM, D-minor bed
-  sfx_rifle.wav             Layered rifle shot (body + crack + shell)
-  sfx_shotgun.wav           Low boom, staggered pellet bursts, pump tail
-  sfx_flamethrower_loop.wav Seamless whoosh + crackle loop
-  sfx_gate_good.wav         Bright major-arpeggio chime
-  sfx_gate_bad.wav          Low thud + dissonant mid
-  sfx_gate_tick.wav         Short tick
-  sfx_zombie_groan.wav      Low noisy growl
-  sfx_zombie_hit.wav        Tight hit-confirm tick
-  sfx_soldier_lost.wav      Downward puff
-  sfx_crate_open.wav        Wood split + latch
-  sfx_boss_roar.wav         Distorted low roar
-  sfx_ui_click.wav          UI click
-  sting_victory.wav         Short fanfare
-  sting_defeat.wav          Descending sting
-
-New:
-  music_boss_layer.wav      Intensity layer (same tempo, denser drums/stabs/arp)
-  sfx_squad_fire_loop.wav   Looping wall-of-rifles bed, mixed under a 120 cap
-  sfx_zombie_death.wav      Fall + body slap
-  sfx_slam_windup.wav       Rising growl/whoosh
-  sfx_slam_impact.wav       Heavy impact boom
-  sfx_boss_death.wav        Long explosion + debris
-  sfx_barrel_hit.wav        Metallic plink
-  sfx_barrel_explode.wav    Bass boom + fire + metal
-  sfx_recruit_join.wav      Pop/chime (pitch raised in code with combo)
-  sfx_radio_bark.wav        Short radio-filtered blip under mission banners

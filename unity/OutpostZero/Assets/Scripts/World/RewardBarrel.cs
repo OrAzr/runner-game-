@@ -238,15 +238,17 @@ namespace OutpostZero
             var gm = GameManager.I;
             if (gm == null) return 0;
             var targets = gm.Targets;
-            int count = 0;
+            int count = 0; float nearest = float.MaxValue;
             for (int i = targets.Count - 1; i >= 0; i--)
             {
-                if (targets[i] is Zombie z && !(z is Boss) && z.Alive && Vector3.Distance(origin, z.transform.position) <= ExplosionRadius)
+                if (targets[i] is Zombie z && !(z is Boss) && z.Alive)
                 {
-                    z.ExplosionKill(origin);
-                    count++;
+                    float d = Vector3.Distance(origin, z.transform.position);
+                    nearest = Mathf.Min(nearest, d);
+                    if (d <= ExplosionRadius) { z.ExplosionKill(origin); count++; }
                 }
             }
+            Debug.Log($"[BARREL] nearestZombie={(nearest == float.MaxValue ? -1f : nearest):F1}m");
             return count;
         }
 

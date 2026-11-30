@@ -8,6 +8,18 @@ namespace OutpostZero
     {
         float speed, roarTimer = 6f, fightStart;
 
+        // Entrance: he spawns EntranceDistance metres ahead of the squad (out in the fog, not 8 m away where
+        // he used to pop into existence) and charges in on the Running clip, easing down to his normal walk
+        // over the last EntranceDecelBand metres before the standoff. GameManager.BeginBoss places him.
+        public const float EntranceDistance = 70f;
+        const float EntranceRunSpeed = 13f;
+        const float EntranceDecelBand = 14f;
+        const float RunClipGroundSpeedAtSource = 4.0f; // rough, like WalkClipGroundSpeedAtSource below
+        const float RunClipSpeed = RunClipGroundSpeedAtSource * (BossTargetHeight / 1.72f);
+        const float RunAnimThreshold = 5.5f;           // above this effective speed use Running, else Walking
+        const float FootfallShakeInterval = 0.45f;
+        float footfallTimer;
+
         // The old hitRadius (1.6) was tuned against the boss's old ~5.12m height (BaseHeight * the legacy
         // 3.2 scale passed to Build below); grown by the same ratio so reach keeps pace with the new,
         // taller BossTargetHeight instead of leaving the boss under-reaching its own rendered body.
@@ -64,8 +76,8 @@ namespace OutpostZero
         // not walking onto it. This is also the lunge's actual forward travel (StandoffZ - LungeMinGap),
         // so StartLunge's Mathf.Max below is a no-op today but keeps the floor authoritative if either
         // constant gets retuned later.
-        const float LungeMinGap = StandoffZ - 2.0f;
-        const float LungeDistance = StandoffZ - LungeMinGap; // 2.0m forward from standoff
+        const float LungeMinGap = StandoffZ - 1.4f;
+        const float LungeDistance = StandoffZ - LungeMinGap; // 1.4m forward from standoff
         const float LungeRunSpeedMultiplier = 1.8f;
 
         // Both the slam and the lunge deal the same impact formula: a guaranteed base loss plus whatever
@@ -91,7 +103,9 @@ namespace OutpostZero
         // 6.84m height means his slam reach covers about this far. The slam's in-range/impact-damage tests
         // use this same standoff gap (plus a lateral check) rather than TouchesBody against his own
         // footprint, so damage can still land from the standoff distance.
-        const float StandoffZ = 5.0f;
+        // Tightened from 5.0: the crowd stands behind Rook, so at 5 m his fists landed visibly short of anyone
+        // (device feedback: "his attacking won't hurt the team"). 3.8 puts the slam on Rook's front line.
+        const float StandoffZ = 3.8f;
 
         bool hasScreamed;
         float screamTimer;
@@ -233,15 +247,29 @@ namespace OutpostZero
             // approach/standoff gap) moves; sp.x is still read below for hit/range tests and slam/lunge
             // damage checks against wherever the squad currently is.
 
-            bool inRange = (p.z - squad.FrontZ) <= StandoffZ;
+            // Epsilon: the clamp below parks him at exactly FrontZ + StandoffZ, and float rounding on that sum can leave
+            // the difference a hair over StandoffZ (it did at 3.8), which would leave him walking in place forever.
+            bool inRange = (p.z - squad.FrontZ) <= StandoffZ + 0.02f;
             bool attackInFlight = slamImpactTimer >= 0f || lungeT >= 0f;
             if (!inRange)
             {
-                p.z -= speed * dt;
+                // Charges in at EntranceRunSpeed, easing down to the normal walking pace near the standoff.
+                float gapToStandoff = p.z - squad.FrontZ - StandoffZ;
+                float approach = Mathf.Lerp(speed, Mathf.Max(speed, EntranceRunSpeed), Mathf.SmoothStep(0f, 1f, gapToStandoff / EntranceDecelBand));
+                p.z -= approach * dt;
                 // Never let a big dt (slow frame) overshoot past the standoff and onto the squad's footprint.
                 p.z = Mathf.Max(p.z, squad.FrontZ + StandoffZ);
-                float mult = Mathf.Clamp(speed / WalkClipSpeed, MinWalkMultiplier, MaxWalkMultiplier);
-                anim?.Play("Walking", true, 0f, mult); // no-op while a slam/lunge TriggerOnce is still locked
+                if (approach > RunAnimThreshold)
+                {
+                    anim?.Play("Running", true, 0f, Mathf.Clamp(approach / RunClipSpeed, MinWalkMultiplier, MaxWalkMultiplier));
+                    footfallTimer -= dt;
+                    if (footfallTimer <= 0f) { footfallTimer = FootfallShakeInterval; gm.Shake(Mathf.Lerp(0.04f, 0.14f, Mathf.InverseLerp(70f, 15f, gapToStandoff))); }
+                }
+                else
+                {
+                    float mult = Mathf.Clamp(approach / WalkClipSpeed, MinWalkMultiplier, MaxWalkMultiplier);
+                    anim?.Play("Walking", true, 0f, mult); // no-op while a slam/lunge TriggerOnce is still locked
+                }
                 // Only reset the cadence/telegraphs when nothing is actually committed - the squad stepping
                 // back and forth across StandoffZ must not cancel a slam/lunge already in flight, it should
                 // only hold off a brand-new one from starting until back in range (gated in the final else
@@ -256,6 +284,7 @@ namespace OutpostZero
             else if (!hasScreamed)
             {
                 hasScreamed = true;
+                fightStart = Time.time; // fight telemetry starts at arrival, not at the entrance run
                 screamTimer = ScreamDuration;
                 anim?.TriggerOnce("Zombie_Scream", ScreamSpeedMultiplier);
             }
@@ -319,7 +348,7 @@ namespace OutpostZero
                     if (squad.Count > 0)
                     {
                         int n = Mathf.RoundToInt(ImpactLoss(squad.Count) * (Enraged ? EnrageDamageMult : 1f));
-                        squad.Lose(n, "boss");
+                        squad.Lose(n, "boss", impactPoint);
                         Effects.Number(sp + Vector3.up * 2.4f, "-" + n, new Color(1f, 0.35f, 0.3f));
                         Effects.Burst(sp + Vector3.up * 1.3f, 14, new Color(1f, 0.42f, 0.33f), 5f);
                         Debug.Log($"[BOSS] slam n={n} count={squad.Count} dist={(p.z - squad.FrontZ):F2}");
@@ -388,7 +417,7 @@ namespace OutpostZero
                 if (squad.Count > 0)
                 {
                     int n = ImpactLoss(squad.Count);
-                    squad.Lose(n, "boss");
+                    squad.Lose(n, "boss", SquadImpactPoint(squad, sp));
                     Effects.Number(sp + Vector3.up * 2.2f, "-" + n, new Color(1f, 0.5f, 0.3f));
                     Effects.Burst(sp + Vector3.up * 1.1f, 8, new Color(1f, 0.5f, 0.35f), 4f);
                     Debug.Log($"[BOSS] lunge n={n} count={squad.Count} dist={(bossPos.z - squad.FrontZ):F2}");

@@ -4,7 +4,7 @@ namespace OutpostZero
 {
     public struct HeroSlot
     {
-        public string name, role, weapon, special;
+        public string name, role, weapon;
         public bool playable;
     }
 
@@ -15,9 +15,9 @@ namespace OutpostZero
         public const int RingCount = 28;
         public static readonly HeroSlot[] Roster =
         {
-            new HeroSlot { name = "ROOK", role = "COMMANDER", weapon = "ASSAULT RIFLE", special = "SHIELD WALL", playable = true },
-            new HeroSlot { name = "SCOUT", role = "LOCKED", weapon = "—", special = "COMING SOON", playable = false },
-            new HeroSlot { name = "HEAVY", role = "LOCKED", weapon = "—", special = "COMING SOON", playable = false }
+            new HeroSlot { name = "ROOK", role = "COMMANDER", weapon = "ASSAULT RIFLE", playable = true },
+            new HeroSlot { name = "SCOUT", role = "LOCKED", weapon = "—", playable = false },
+            new HeroSlot { name = "HEAVY", role = "LOCKED", weapon = "—", playable = false }
         };
 
         Transform spin;

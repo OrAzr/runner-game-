@@ -155,8 +155,6 @@ namespace OutpostZero
             // trigger a loss metres before a zombie was anywhere near a visible soldier.
             if (squad.TouchesBody(p, hitRadius))
             {
-                if (squad.Rook.ShieldActive) { gm.Kills++; AudioManager.I?.Play(Sfx.ZombieHit, 0.6f); Effects.Spark(p + Vector3.up, new Color(0.6f, 0.94f, 0.94f)); Haptics.Light(); }
-                else
                 {
                     int n = Mathf.Max(0, Mathf.RoundToInt(Tuning.Current.zombieContactDamageMult));
                     squad.Lose(n, "zombie");

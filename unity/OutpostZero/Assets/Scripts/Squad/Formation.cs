@@ -91,8 +91,8 @@ namespace OutpostZero
 
         // True sunflower radius for `visible` slots - slot i maps directly onto spiral index i now (no
         // scan-inflation factor needed), so the outermost slot's own radius is exactly spacing*sqrt(visible).
-        // Plus a small edge margin. Callers (SquadController.Radius, the boss standoff math, shield wall
-        // width) rely on this staying comfortably under roadHalfWidth at the 120-soldier cap. Trailing pad
+        // Plus a small edge margin. Callers (SquadController.Radius, the boss standoff math)
+        // rely on this staying comfortably under roadHalfWidth at the 120-soldier cap. Trailing pad
         // dropped from 0.4 to 0.15 alongside the smaller BodyWidth/squadSpacingMin so the 120-soldier blob
         // reads as roughly half the 10m road's width (~56-60% coverage) instead of edge-to-edge.
         public static float Radius(int visible, float spacing) => spacing * Mathf.Sqrt(Mathf.Max(1, visible)) + 0.15f;

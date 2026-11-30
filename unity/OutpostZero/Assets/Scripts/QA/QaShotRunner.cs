@@ -38,6 +38,8 @@ namespace OutpostZero
                 yield break;
             }
 
+            if (HasFlag("-qaOffscreen")) SetupOffscreen();
+
             // Character select is the default landing screen.
             yield return WaitFrames(8);
             yield return Capture(outDir, "01-select");
@@ -86,7 +88,8 @@ namespace OutpostZero
             // squad can out-walk it; rebuilding with a bigger starting squad here (rather than in
             // LevelConfig.QaLevel's startCount, which Tuning.Apply overwrites unconditionally right after
             // Levels.Build returns it) gives this E2E pass a reliable buffer without touching shipped tuning.
-            Tuning.Current.startingSquadSize = 6;
+            Tuning.Current.startingSquadSize = Mathf.RoundToInt(Levels.QaArg("-qaStartSquad", 6f));
+            bool realBoss = Levels.QaArg("-qaBossHp", 0f) > 0f; // -qaBossHp N: real-length boss fight, more frames
             gm.BuildRun();
             gm.StartRun();
             Canvas.ForceUpdateCanvases();
@@ -105,12 +108,15 @@ namespace OutpostZero
             yield return WaitUntil(() => gm.State == GameState.BossFight, 15f);
             yield return new WaitForSecondsRealtime(0.5f); // let the boss roar/entrance settle before capturing
             yield return Capture(outDir, "09-boss-arrival");
+            yield return new WaitForSecondsRealtime(2f);
+            yield return Capture(outDir, "09b-boss-charging");
 
             // 3-4 frames ~0.3s apart during the fight itself, to check soldiers/Rook keep the aim-locked
             // rifle pose (and keep firing at the boss) instead of the idle/look-around clip this covers.
-            for (int b = 0; b < 4; b++)
+            int fightFrames = realBoss ? 16 : 4;
+            for (int b = 0; b < fightFrames; b++)
             {
-                if (b > 0) yield return new WaitForSecondsRealtime(0.3f);
+                if (b > 0) yield return new WaitForSecondsRealtime(realBoss ? 0.4f : 0.3f);
                 yield return Capture(outDir, "10-boss-fight-" + b);
             }
 
@@ -189,11 +195,72 @@ namespace OutpostZero
             return all.Length > 0 ? all[0] : null;
         }
 
+        static RenderTexture offscreenRt;
+        static Camera uiCam;
+
+        /// <summary>Offscreen QA mode: every enabled camera renders into one RenderTexture and a dedicated UI camera draws the
+        /// canvases on top, with a constant UI scale equal to what ScaleWithScreenSize would pick for that size.
+        /// Size: -qaSize WxH (default 1170x2532). QA only; never used outside -qaShots.</summary>
+        static void SetupOffscreen()
+        {
+            int w = 1170, h = 2532;
+            var size = Arg("-qaSize");
+            if (size != null)
+            {
+                var parts = size.Split('x');
+                if (parts.Length == 2) { int.TryParse(parts[0], out w); int.TryParse(parts[1], out h); }
+            }
+            offscreenRt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32);
+            offscreenRt.Create();
+            var go = new GameObject("QaUiCamera", typeof(Camera));
+            DontDestroyOnLoad(go);
+            uiCam = go.GetComponent<Camera>();
+            uiCam.clearFlags = CameraClearFlags.Depth;
+            // Canvases live on layer 0 like the world, so isolate them by position instead of by layer: park the camera far
+            // from the scene with a short clip range so only the canvas (planeDistance 1) is inside it.
+            uiCam.cullingMask = -1;
+            go.transform.position = new Vector3(100000f, 100000f, 100000f);
+            uiCam.nearClipPlane = 0.1f; uiCam.farClipPlane = 5f;
+            uiCam.depth = 1000f;
+            uiCam.orthographic = true;
+            uiCam.targetTexture = offscreenRt;
+            Debug.Log("[QA] offscreen render " + w + "x" + h);
+        }
+
+        static void RenderOffscreen()
+        {
+            int w = offscreenRt.width, h = offscreenRt.height;
+            float scale = Mathf.Exp(Mathf.Lerp(Mathf.Log(w / 1080f), Mathf.Log(h / 1920f), 0.5f));
+            foreach (var canvas in FindObjectsOfType<Canvas>())
+            {
+                if (canvas.renderMode == RenderMode.ScreenSpaceOverlay)
+                {
+                    canvas.renderMode = RenderMode.ScreenSpaceCamera;
+                    canvas.worldCamera = uiCam;
+                    canvas.planeDistance = 1f;
+                    var scaler = canvas.GetComponent<CanvasScaler>();
+                    if (scaler != null) { scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize; scaler.scaleFactor = scale; }
+                }
+            }
+            Canvas.ForceUpdateCanvases();
+            var cams = FindObjectsOfType<Camera>();
+            System.Array.Sort(cams, (x, y) => x.depth.CompareTo(y.depth));
+            foreach (var cam in cams)
+            {
+                cam.targetTexture = offscreenRt;
+                cam.Render(); // -batchmode players skip the automatic per-frame render
+            }
+            RenderTexture.active = offscreenRt;
+        }
+
         static IEnumerator Capture(string dir, string name)
         {
             yield return new WaitForEndOfFrame();
-            int w = Screen.width;
-            int h = Screen.height;
+            // Offscreen mode (-qaOffscreen): the camera and UI render into a RenderTexture, so no window or
+            // display is needed (run the player with -batchmode, but NOT -nographics).
+            if (offscreenRt != null) RenderOffscreen();
+            int w = offscreenRt != null ? offscreenRt.width : Screen.width;
+            int h = offscreenRt != null ? offscreenRt.height : Screen.height;
             if (w <= 0 || h <= 0)
             {
                 File.WriteAllText(Path.Combine(dir, name + ".error.txt"), "Screen size was " + w + "x" + h);

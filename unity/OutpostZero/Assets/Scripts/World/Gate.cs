@@ -54,6 +54,8 @@ namespace OutpostZero
             public bool dirty;
             public float labelAt;
             public Renderer labelRenderer;
+            public Color tint;   // resting panel/frame colour (alpha unused)
+            public float alpha;  // resting panel alpha, before the distance fade below
         }
 
         Side left, right; bool used; float halfWidth;
@@ -75,10 +77,11 @@ namespace OutpostZero
         Side BuildSide(int side, GateOp op, float hw)
         {
             float cx = side * hw / 2f;
-            var s = new Side { op = op, value = op.n, cx = cx, shown = Mathf.RoundToInt(op.n) };
+            var s = new Side { op = op, value = op.n, cx = cx, shown = Mathf.RoundToInt(op.n), alpha = 0.4f };
             Color col = op.Counter ? CounterColor(op.n) : (op.Good ? Palette.GateGood : Palette.GateBad);
             var panel = Prims.Part(PrimitiveType.Cube, transform, new Vector3(cx, 1.45f, 0), new Vector3(hw - 0.3f, 2.4f, 0.05f), Prims.Mat(col, true));
             s.panel = panel.GetComponent<Renderer>();
+            s.tint = new Color(col.r, col.g, col.b, 1f);
             var postM = Prims.Unlit(new Color(col.r, col.g, col.b, 1f));
             var a = Prims.Part(PrimitiveType.Cube, transform, new Vector3(side * 0.15f, 1.45f, 0), new Vector3(0.18f, 2.9f, 0.18f), postM);
             var b = Prims.Part(PrimitiveType.Cube, transform, new Vector3(side * (hw - 0.15f), 1.45f, 0), new Vector3(0.18f, 2.9f, 0.18f), postM);
@@ -143,25 +146,26 @@ namespace OutpostZero
             Effects.Spark(pos, s.value >= 0f ? new Color(0.62f, 0.83f, 1f) : new Color(1f, 0.69f, 0.64f));
         }
 
-        // Text and frame/outline renderers only turn on once the gate is within this range of the camera.
-        // The panel itself keeps using the shader's own built-in fog (see FogVisibility below for the label's
-        // extra fade), but the frame posts/top use an Unlit material that never samples fog at all, and
-        // relying on label alpha alone still left both "floating in the gray sky" long before the road under
-        // them was visible - a hard distance cutoff is correct regardless of which shader a part uses.
-        const float VisibleRange = 62f;
+        // The whole gate (panel, frame posts and label) fades in together as one: fully gone past
+        // VisibleRange, fully there FadeBand metres closer. Before, the fogged panel was visible out to the
+        // fog end while the label and frame hard-cut on at 62 m, so far gates showed as blank coloured bars
+        // and then the text popped in. The Unlit frame never samples fog, so it is lerped toward the fog
+        // colour by the same factor instead.
+        const float VisibleRange = 96f, FadeBand = 14f;
 
-        bool IsVisible()
+        float Fade()
         {
             var cam = Camera.main;
-            if (cam == null) return true;
-            return Vector3.Distance(cam.transform.position, transform.position) <= VisibleRange;
+            if (cam == null) return 1f;
+            float d = Vector3.Distance(cam.transform.position, transform.position);
+            return Mathf.Clamp01((VisibleRange - d) / FadeBand);
         }
 
         void Update()
         {
             float dt = Time.deltaTime;
-            bool visible = IsVisible();
-            TickSide(left, dt, visible); TickSide(right, dt, visible);
+            float fade = Fade();
+            TickSide(left, dt, fade); TickSide(right, dt, fade);
             var gm = GameManager.I; if (used || gm == null || !gm.IsPlaying) return;
             var sq = gm.Squad; if (sq == null) return;
             if (sq.transform.position.z >= transform.position.z)
@@ -172,30 +176,36 @@ namespace OutpostZero
                 if (side.op.Counter) sq.ApplyCounter(Mathf.RoundToInt(side.value));
                 else sq.ApplyGate(side.op);
                 var chosen = isLeft ? left : right; var other = isLeft ? right : left;
-                var c = chosen.panel.material.color; c.a = 0.85f; chosen.panel.material.color = c;
-                var o = other.panel.material.color; o.a = 0.12f; other.panel.material.color = o;
+                chosen.alpha = 0.85f; other.alpha = 0.12f;
             }
         }
 
-        void TickSide(Side s, float dt, bool visible)
+        void TickSide(Side s, float dt, float fade)
         {
-            if (s.frame != null) foreach (var r in s.frame) if (r) r.enabled = visible;
+            bool visible = fade > 0.001f;
+            s.panel.enabled = visible;
             if (s.labelRenderer) s.labelRenderer.enabled = visible;
+            if (s.frame != null)
+            {
+                var fogC = RenderSettings.fogColor;
+                var fc = Color.Lerp(fogC, s.tint, fade);
+                foreach (var r in s.frame) if (r) { r.enabled = visible; if (visible) SetColor(r, fc); }
+            }
             if (s.bump > 0f)
             {
                 s.bump = Mathf.Max(0f, s.bump - dt * 4.2f);
                 float sc = 1f + s.bump * 0.48f;
                 s.label.transform.localScale = new Vector3(sc, sc, sc);
             }
+            float a = s.alpha;
             if (s.flash > 0f)
             {
                 s.flash = Mathf.Max(0f, s.flash - dt);
-                var c = s.panel.material.color; c.a = Mathf.Min(0.92f, 0.4f + s.flash * 4f); s.panel.material.color = c;
+                a = Mathf.Min(0.92f, 0.4f + s.flash * 4f);
             }
+            if (visible) { var pc = s.tint; pc.a = a * fade; SetColor(s.panel, pc); }
             if (s.dirty && Time.time - s.labelAt > 0.045f) Paint(s);
-            // On top of the hard VisibleRange cutoff above, fade the label's own alpha by distance so it
-            // eases in rather than popping at full opacity the instant it crosses the range.
-            var lc = s.label.color; lc.a = FogVisibility(s.label.transform.position); s.label.color = lc;
+            var lc = s.label.color; lc.a = FogVisibility(s.label.transform.position) * fade; s.label.color = lc;
         }
 
         static float FogVisibility(Vector3 worldPos)
@@ -213,8 +223,7 @@ namespace OutpostZero
         {
             s.dirty = false; s.labelAt = Time.time; s.shown = Mathf.RoundToInt(s.value);
             var c = CounterColor(s.value);
-            SetColor(s.panel, c);
-            foreach (var r in s.frame) if (r) SetColor(r, new Color(c.r, c.g, c.b, 1f));
+            s.tint = new Color(c.r, c.g, c.b, 1f);
             s.label.text = GateOp.Format(s.value);
             s.label.color = Color.white;
         }
