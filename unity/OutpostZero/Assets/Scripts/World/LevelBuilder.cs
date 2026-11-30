@@ -5,6 +5,29 @@ namespace OutpostZero
     /// <summary>Builds the sparse road scene and spawns gates, zombie groups and crates from a LevelConfig.</summary>
     public static class LevelBuilder
     {
+        /// <summary>Zombies never spawn within BarrelClearance metres of a barrel: a body parked on or right
+        /// behind a barrel gets shielded by it (bullets hit the barrel first) and bunches up against it. Any
+        /// zombie that lands inside the radius is pushed straight back (+Z, away from the squad) until clear,
+        /// so the barrel stays in front of the pack and its blast still reaches the nearest bodies.</summary>
+        const float BarrelClearance = 2.2f;
+        static Vector3 ClearOfBarrels(LevelConfig cfg, Vector3 pos)
+        {
+            for (int pass = 0; pass < 4; pass++)
+            {
+                bool moved = false;
+                foreach (var b in cfg.barrels)
+                {
+                    var d = new Vector2(pos.x - b.x, pos.z - b.distance);
+                    if (d.magnitude >= BarrelClearance) continue;
+                    // push out along +Z so the pack shifts back behind the barrel, never onto the squad's side
+                    pos.z = b.distance + Mathf.Sqrt(Mathf.Max(0f, BarrelClearance * BarrelClearance - d.x * d.x)) + 0.05f;
+                    moved = true;
+                }
+                if (!moved) break;
+            }
+            return pos;
+        }
+
         public static void Build(LevelConfig cfg, Transform root)
         {
             float len = cfg.bossDistance + 80f, hw = cfg.roadHalfWidth;
@@ -45,6 +68,7 @@ namespace OutpostZero
                 {
                     float a = i * 2.4f, r = 0.7f * Mathf.Sqrt(i);
                     var pos = new Vector3(Mathf.Clamp(grp.x + Mathf.Cos(a) * r, -hw + 0.5f, hw - 0.5f), 0, grp.distance + Mathf.Sin(a) * r);
+                    pos = ClearOfBarrels(cfg, pos);
                     Zombie.Create(zs, pos, grp.hp, 1f, grp.speed);
                 }
 

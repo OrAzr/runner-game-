@@ -91,9 +91,25 @@ namespace OutpostZero
 
         public static LevelConfig Build(int levelNumber)
         {
-            if (QaShortLevel) return QaLevel();
-            int n = Mathf.Max(1, levelNumber);
-            return n <= Designed ? Table(n) : ScaleBeyond(Table(Designed), n - Designed);
+            LevelConfig cfg;
+            if (QaShortLevel) cfg = QaLevel();
+            else
+            {
+                int n = Mathf.Max(1, levelNumber);
+                cfg = n <= Designed ? Table(n) : ScaleBeyond(Table(Designed), n - Designed);
+            }
+            return Denser(cfg);
+        }
+
+        // Device feedback: levels felt empty. Every walking pack gets ~60% more bodies and the charging horde
+        // ~20% more (it is already big). Applied once here so the hand-tuned tables above stay readable.
+        // Barrel clearance (LevelBuilder) keeps the extra bodies from piling up on a barrel.
+        const float PackDensityMult = 1.6f, HordeDensityMult = 1.2f;
+        static LevelConfig Denser(LevelConfig cfg)
+        {
+            foreach (var g in cfg.zombies)
+                g.count = Mathf.RoundToInt(g.count * (g.speed >= 2.4f ? HordeDensityMult : PackDensityMult));
+            return cfg;
         }
 
         /// <summary>~24s of road at this speed (150 / 6.2), with 3 gates and 2 zombie groups before the
