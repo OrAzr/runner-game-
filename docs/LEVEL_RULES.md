@@ -36,9 +36,11 @@ value can never read as "stuck in place."
 
 ## Table
 
+> Only the level 1 row is current (matches `Level1()`); rows 2-10 predate round 6 and need re-checking against `LevelConfig.cs` (e.g. level 2 boss distance is now 286, cap 52).
+
 | Level | Boss distance | Squad cap | Zombie waves (count/HP/speed range) | Boss HP | Boss speed | Gate mix |
 |------:|---------------:|----------:|--------------------------------------|--------:|-----------:|----------|
-| 1  | 220 | 12 | 4 waves, 3-4 count, HP 3-5, speed 1.6-1.7   | 900  | 2.4 | mostly `+`, one shallow `#` counter, no `/` |
+| 1  | 242 | 40 | 4 waves (last = 25-zombie horde), HP 3-5, speed 1.6-2.4 | 850  | 2.4 | `+`, two `#` counters, one `x2`, no `/` |
 | 2  | 260 | 16 | 5 waves, 4-5 count, HP 4-6, speed 1.7-1.8   | 1100 | 2.6 | `+` and `#` counters, one `x2` |
 | 3  | 300 | 20 | 5 waves, 4-6 count, HP 5-8, speed 1.8-2.0   | 1350 | 2.9 | first `/2`, deeper `#` counters |
 | 4  | 340 | 24 | 5 waves, 5-6 count, HP 6-9, speed 1.9-2.1   | 1600 | 3.1 | `/2`, `#` counters to -26, smaller `x1.6` |

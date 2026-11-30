@@ -2,12 +2,12 @@
 
 Guidelines for how Claude Code and the manager/tester work together on Outpost Zero.
 
-### Roles
-- Claude Code only writes code; it never builds, runs QA, takes screenshots, or judges results visually.
-- The manager/tester (Grok bot) does all builds, QA, screenshots, and visual approval.
-- No Cursor.
-- Screenshots go to Or before any PR is opened.
-- Agents must ask before opening a PR, unless Or explicitly requested that PR.
+### Roles / workflow (updated: Grok-bot split retired)
+- Claude Code writes code AND builds, runs QA, takes screenshots locally (Unity 2022.3.62f1 at /Applications/Unity/Hub/Editor/).
+- Or approves visuals and PRs. Screenshots go to Or before any PR is opened.
+- Agents must ask before opening a PR, unless Or explicitly requested that PR. Merging to main ships a TestFlight build via CI.
+- Grok (image generation) and Meshy (3D models) are asset sources run by Or; Claude supplies the prompt lists.
+- Work on a branch per round; one PR per iOS build.
 
 ### Key scripts
 - Gameplay/level: `World/LevelBuilder.cs`, `Squad/SquadController.cs`, `World/WeaponCrate.cs`, `World/RewardBarrel.cs`, `Enemies/Boss.cs`, `Enemies/Zombie.cs`.
@@ -17,9 +17,9 @@ Guidelines for how Claude Code and the manager/tester work together on Outpost Z
 - Editor/import tooling: `Editor/OutpostSceneBuilder.cs` (builds the main scene), `Editor/BarrelModelImport.cs`, `Editor/EnemyModelImport.cs`, `Editor/GiftBoxModelImport.cs`, `Editor/HeroModelImport.cs`, `Editor/SoldierModelImport.cs`, `Editor/WeaponModelImport.cs`, `Editor/IosBuild.cs`.
 
 ### Lean QA
-- Scope QA to the current phase: 1170x2532 only, and only the frames relevant to the change being tested.
+- Scope QA to the current phase: 1170x2532 only, and only the frames relevant to the change.
 - Full two-size QA (1170x2532 and 1080x1920) only before a PR.
-- The recent round-6 lean QA only ran 1170x2532; 1080x1920 was not run.
+- Offline screenshots: run the player with `-qaShots -qaOut <dir>` (QA/QaShotRunner.cs); a DONE marker is written when finished.
 
 ### Speed setting
 - Core/Settings.cs holds the player-facing run-speed multiplier: range 0.75x-1.5x, default 1.0,
