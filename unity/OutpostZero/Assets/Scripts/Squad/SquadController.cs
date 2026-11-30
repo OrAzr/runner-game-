@@ -252,16 +252,44 @@ namespace OutpostZero
             if (Count <= 0) GameManager.I.EndRun(false);
         }
 
-        public void Lose(int n, string reason)
+        /// <summary>Loses n soldiers. With `near` set (boss slam/lunge impacts) the bodies closest to that
+        /// ground point are the ones that die, with their usual death pop, instead of the tail of the
+        /// formation - otherwise the deaths happen at the back of the pack, nowhere near the boss's hit, and
+        /// the attack doesn't read as hurting anyone.</summary>
+        public void Lose(int n, string reason, Vector3? near = null)
         {
             if (n <= 0) return;
+            int visBefore = Mathf.Min(Count, MaxVisible);
             Count = Mathf.Max(0, Count - n);
+            if (near.HasValue) KillNearest(near.Value, visBefore - Mathf.Min(Count, MaxVisible));
             AudioManager.I?.Play(Sfx.SoldierLost, 0.75f, 1f, 0.06f);
             GameManager.I.Shake(reason == "zombie" ? 0.12f : 0.15f);
             Rook.PlayHitReaction();
             if (n <= 2) Haptics.Medium(); else Haptics.Heavy();
             Debug.Log("[SQUAD] lose n=" + n + " reason=" + reason + " count=" + Count);
             if (Count <= 0) { Rook.PlayDeath(); GameManager.I.EndRun(false); }
+        }
+
+        /// <summary>Kills `k` live soldiers (never Rook, slot 0) nearest `point` on the ground plane and drops
+        /// them from the formation list; SyncBodies then finds the list already the right size, so nothing
+        /// is also trimmed from the tail.</summary>
+        void KillNearest(Vector3 point, int k)
+        {
+            var p2 = new Vector2(point.x, point.z);
+            for (; k > 0 && soldiers.Count > 1; k--)
+            {
+                int best = -1; float bestD = float.MaxValue;
+                for (int i = 1; i < soldiers.Count; i++)
+                {
+                    var s = soldiers[i]; if (s == null) continue;
+                    var sp = s.transform.position;
+                    float d = (new Vector2(sp.x, sp.z) - p2).sqrMagnitude;
+                    if (d < bestD) { bestD = d; best = i; }
+                }
+                if (best < 0) break;
+                soldiers[best].Kill();
+                soldiers.RemoveAt(best);
+            }
         }
 
         /// <summary>True only when worldPos is actually within reach of a rendered body (Rook or a live

@@ -16,9 +16,9 @@ mkdir -p "$OUT"
 BIN="$(ls "$APP/Contents/MacOS/"* | head -1)"
 if [ "${OFFSCREEN:-0}" = "1" ]; then
   W="${2:-1170}"; H="${3:-2532}"
-  "$BIN" -batchmode -qaShots -qaOffscreen -qaSize "${W}x${H}" -qaOut "$OUT" -logFile "$OUT/player.log" &
+  "$BIN" -batchmode -qaShots -qaOffscreen -qaSize "${W}x${H}" -qaOut "$OUT" ${QA_EXTRA:-} -logFile "$OUT/player.log" &
 else
-caffeinate -dimsu "$BIN" -screen-width "$W" -screen-height "$H" -screen-fullscreen 0 -qaShots -qaOut "$OUT" -logFile "$OUT/player.log" &
+caffeinate -dimsu "$BIN" -screen-width "$W" -screen-height "$H" -screen-fullscreen 0 -qaShots -qaOut "$OUT" ${QA_EXTRA:-} -logFile "$OUT/player.log" &
 fi
 PID=$!
 for _ in $(seq 1 240); do [ -e "$OUT/DONE" ] && break; kill -0 $PID 2>/dev/null || break; sleep 2; done

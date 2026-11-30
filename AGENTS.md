@@ -54,7 +54,7 @@ Guidelines for how Claude Code and the manager/tester work together on Outpost Z
 
 ### Reward barrels
 - Shootable field pickups (World/RewardBarrel.cs, extends Damageable like WeaponCrate/Zombie/Boss) placed in
-  the gaps between gates, zombie packs and crates - never on top of one, and kept on the road
+  the lane of a zombie pack, ~3 m in front of it (so bullets hit the barrel first and its 4.5 m blast catches the pack; barrels parked in empty gaps killed nothing) - never on top of a pack, gate or crate, and kept on the road
   (`|x| <= roadHalfWidth - 1.2`). LevelConfig.barrels (a List<BarrelDef>: distance, x, hp, recruits) holds
   2-4 per level (2 on QaLevel, never more than 4 on a real level); LevelBuilder spawns them under a
   "Barrels" root.
@@ -93,8 +93,10 @@ Guidelines for how Claude Code and the manager/tester work together on Outpost Z
 - Scripts/Enemies/Boss.cs. `ComputeHp(authoredHp, squadCount) = authoredHp + max(0, squadCount - designCap) * 15`,
   where `designCap = level.squadCap / squadCapMult`. L1 authored cap is 40, authored HP is 850 (raised
   ~1.77x from 480 in round 6, PR #34, once slams/lunges were fixed to actually land). Slam cadence is
-  1.4 s, standoff 5 m, impact ~8% of current squad count (min 2 if count<=15 else min 3). Enrage under 30%
+  1.4 s, standoff 3.8 m (was 5; the crowd stands behind Rook so 5 m made his fists land visibly short), impact ~8% of current squad count (min 2 if count<=15 else min 3). Enrage under 30%
   HP: cadence x0.72, slam damage x1.35, +35% lunge chance.
+- He spawns `Boss.EntranceDistance` (70 m) ahead in the fog and charges in on the Running clip at 13 m/s, easing to his walk over the last 14 m; fight telemetry (`fightStart`) starts at arrival. Slam/lunge deaths use `Lose(n, reason, nearPoint)` so the soldiers nearest the impact die, not the back of the formation. `inRange` has a 0.02 epsilon - without it 3.8 never counted as in range.
+- QA: `QA_EXTRA="-qaBossHp 850 -qaStartSquad 40" OFFSCREEN=1 tools/qa/run_mac_qa.sh` runs a real-length boss fight (the default QA boss has 20 HP and dies in ~1 s).
 - Impacts are centered on the squad (FrontZ); in-flight slams/lunges are not cancelled by a standoff
   flicker; lunges apply damage when they reach or pass closest approach (a prior `u>=1` check inside the
   `lungeT<outEnd` gate never fired, so lunges used to whiff).

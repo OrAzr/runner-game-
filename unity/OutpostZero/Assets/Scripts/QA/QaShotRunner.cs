@@ -88,7 +88,8 @@ namespace OutpostZero
             // squad can out-walk it; rebuilding with a bigger starting squad here (rather than in
             // LevelConfig.QaLevel's startCount, which Tuning.Apply overwrites unconditionally right after
             // Levels.Build returns it) gives this E2E pass a reliable buffer without touching shipped tuning.
-            Tuning.Current.startingSquadSize = 6;
+            Tuning.Current.startingSquadSize = Mathf.RoundToInt(Levels.QaArg("-qaStartSquad", 6f));
+            bool realBoss = Levels.QaArg("-qaBossHp", 0f) > 0f; // -qaBossHp N: real-length boss fight, more frames
             gm.BuildRun();
             gm.StartRun();
             Canvas.ForceUpdateCanvases();
@@ -107,12 +108,15 @@ namespace OutpostZero
             yield return WaitUntil(() => gm.State == GameState.BossFight, 15f);
             yield return new WaitForSecondsRealtime(0.5f); // let the boss roar/entrance settle before capturing
             yield return Capture(outDir, "09-boss-arrival");
+            yield return new WaitForSecondsRealtime(2f);
+            yield return Capture(outDir, "09b-boss-charging");
 
             // 3-4 frames ~0.3s apart during the fight itself, to check soldiers/Rook keep the aim-locked
             // rifle pose (and keep firing at the boss) instead of the idle/look-around clip this covers.
-            for (int b = 0; b < 4; b++)
+            int fightFrames = realBoss ? 16 : 4;
+            for (int b = 0; b < fightFrames; b++)
             {
-                if (b > 0) yield return new WaitForSecondsRealtime(0.3f);
+                if (b > 0) yield return new WaitForSecondsRealtime(realBoss ? 0.4f : 0.3f);
                 yield return Capture(outDir, "10-boss-fight-" + b);
             }
 

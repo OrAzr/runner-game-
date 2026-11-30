@@ -108,7 +108,7 @@ namespace OutpostZero
         {
             State = GameState.BossFight;
             var go = new GameObject("Boss"); go.transform.SetParent(runRoot.transform);
-            go.transform.position = new Vector3(0, 0, level.bossDistance + level.bossStartGap);
+            go.transform.position = new Vector3(0, 0, level.bossDistance + Boss.EntranceDistance); // charges in from the fog, see Boss.EntranceDistance
             Boss = go.AddComponent<Boss>();
             Boss.Init(level.bossHp, level.bossSpeed);
             AudioManager.I?.Play(Sfx.BossRoar);

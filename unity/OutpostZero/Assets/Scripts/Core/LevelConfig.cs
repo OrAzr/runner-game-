@@ -79,6 +79,16 @@ namespace OutpostZero
             }
         }
 
+        /// <summary>QA-only numeric command-line override (e.g. -qaBossHp 850); returns fallback when absent.</summary>
+        public static float QaArg(string name, float fallback)
+        {
+            if (!QaShortLevel) return fallback;
+            var args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length - 1; i++)
+                if (args[i] == name && float.TryParse(args[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v)) return v;
+            return fallback;
+        }
+
         public static LevelConfig Build(int levelNumber)
         {
             if (QaShortLevel) return QaLevel();
@@ -106,7 +116,7 @@ namespace OutpostZero
         /// below never catch an empty battlefield) but reliably dies well inside the end-of-run wait.</summary>
         static LevelConfig QaLevel() => new LevelConfig
         {
-            runSpeed = 6.2f, bossDistance = 150f, bossHp = 20f, bossSpeed = 2.4f, bossStartGap = 8.0f, squadCap = 120,
+            runSpeed = 6.2f, bossDistance = 150f, bossHp = QaArg("-qaBossHp", 20f), bossSpeed = 2.4f, bossStartGap = 8.0f, squadCap = 120,
             theme = LevelTheme.RuinedDusk(),   // QA shows level 1's look
             gates = new List<GateDef> {
                 new GateDef(20, "+3", "+2"), new GateDef(60, "+2", "+3"), new GateDef(100, "+4", "+2"),
@@ -119,7 +129,8 @@ namespace OutpostZero
                 new ZombieGroupDef(142, 0, 25, 3, 2.4f),
             },
             crates = new List<CrateDef> { new CrateDef(70, 3.3f, WeaponType.Shotgun, 6) },
-            barrels = new List<BarrelDef> { new BarrelDef(34, 2f, 24, 6), new BarrelDef(82, -2f, 24, 6) },
+            // Barrel 1 sits in the z=40 pack's own lane, 3 m ahead of it: bullets hit it first, and its blast (4.5 m) catches the pack.
+            barrels = new List<BarrelDef> { new BarrelDef(37f, 0f, 24, 6), new BarrelDef(82, -2f, 24, 6) },
         };
 
         static LevelConfig Table(int n)
@@ -157,8 +168,12 @@ namespace OutpostZero
             },
             crates = new List<CrateDef> { new CrateDef(77, 3.3f, WeaponType.Shotgun, 6) },
             barrels = new List<BarrelDef> {
-                new BarrelDef(35, 2.2f, 24, 6), new BarrelDef(88, -2.2f, 24, 6),
-                new BarrelDef(130, 2.2f, 24, 6), new BarrelDef(178, -2.2f, 24, 6),
+                // Each barrel sits in a pack's own lane, 3 m in front of it: the squad's bullets hit the barrel
+                // before the pack, and the 4.5 m blast catches the whole pack (the old 35/88/130/178 spots were
+                // 15-27 m from any pack and the blast reached nothing). Barrel 4 is placed where the charging
+                // horde (z=233, pre-aggroed) meets the squad, not at its spawn.
+                new BarrelDef(47f, 0f, 24, 6), new BarrelDef(102f, -2f, 24, 6),
+                new BarrelDef(157f, 2f, 24, 6), new BarrelDef(215f, 0f, 24, 6),
             },
         };
 
