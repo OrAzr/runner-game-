@@ -68,12 +68,13 @@ namespace OutpostZero.EditorTools
                 (Sfx.BossRoar, "sfx_boss_roar"), (Sfx.Victory, "sting_victory"), (Sfx.Defeat, "sting_defeat"), (Sfx.UIClick, "sfx_ui_click"),
                 (Sfx.SquadFireLoop, "sfx_squad_fire_loop"), (Sfx.ZombieDeath, "sfx_zombie_death"), (Sfx.SlamWindup, "sfx_slam_windup"),
                 (Sfx.SlamImpact, "sfx_slam_impact"), (Sfx.BossDeath, "sfx_boss_death"), (Sfx.BarrelHit, "sfx_barrel_hit"),
-                (Sfx.BarrelExplode, "sfx_barrel_explode"), (Sfx.RecruitJoin, "sfx_recruit_join"), (Sfx.RadioBark, "sfx_radio_bark"),
+                (Sfx.BarrelExplode, "sfx_barrel_explode"), (Sfx.RecruitJoin, "sfx_recruit_join"), (Sfx.RadioBark, "sfx_radio_bark"), (Sfx.LevelStart, "sfx_level_start"),
             };
             am.clips.Clear();
             foreach (var (id, file) in table)
             {
-                var clip = AssetDatabase.LoadAssetAtPath<AudioClip>($"Assets/Audio/{file}.wav");
+                var clip = AssetDatabase.LoadAssetAtPath<AudioClip>($"Assets/Audio/{file}.wav")
+                        ?? AssetDatabase.LoadAssetAtPath<AudioClip>($"Assets/Audio/{file}.mp3");
                 if (clip == null) Debug.LogWarning("[Outpost Zero] Missing audio: " + file);
                 am.clips.Add(new AudioManager.Entry { id = id, clip = clip });
             }

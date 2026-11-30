@@ -8,7 +8,7 @@ namespace OutpostZero
     {
         Rifle, Shotgun, FlameLoop, GateGood, GateBad, GateTick, ZombieGroan, ZombieHit, SoldierLost, CrateOpen,
         BossRoar, Victory, Defeat, UIClick, SquadFireLoop, ZombieDeath, SlamWindup, SlamImpact, BossDeath,
-        BarrelHit, BarrelExplode, RecruitJoin, RadioBark
+        BarrelHit, BarrelExplode, RecruitJoin, RadioBark, LevelStart
     }
 
     /// <summary>Plays the original synthesized clips in Assets/Audio. Clips are wired by the scene builder
