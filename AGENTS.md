@@ -7,6 +7,7 @@ Guidelines for how Claude Code and the manager/tester work together on Outpost Z
 - Or approves visuals and PRs. Screenshots go to Or before any PR is opened.
 - Agents must ask before opening a PR, unless Or explicitly requested that PR. Merging to main ships a TestFlight build via CI.
 - Grok (image generation) and Meshy (3D models) are asset sources run by Or; Claude supplies the prompt lists.
+- Asset request issues (labels `concept-art` for Grok images, `3d-asset` for Meshy models, `audio` for ElevenLabs sounds) must be **assigned to OrAzr as soon as they are opened** - the assignment is what triggers the asset bot. Create them with `gh issue create ... --label 3d-asset --assignee OrAzr`, or fix an existing one with `gh issue edit <N> --add-assignee OrAzr`. Deliveries come back as PRs (`concept/issue-N`, `audio/issue-N`, ...) with a comment on the issue; flow is concept-art -> Or approves -> `3d-asset`. Audio requests should list each sound with its length, mood, and whether it loops.
 - Work on a branch per round; one PR per iOS build.
 
 ### Key scripts
