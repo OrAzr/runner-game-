@@ -32,6 +32,9 @@ Guidelines for how Claude Code and the manager/tester work together on Outpost Z
 - This is a separate store from the in-game TUNE debug panel (`outpostzero.tuning`, see
   docs/TUNING.md) - Settings.cs never shares a key with Tuning.cs.
 
+### Communication
+- Keep responses short and concise: a few lines, bullets over paragraphs, lead with the result. Or does not read long messages.
+
 ### Keep Claude usage low
 - Sonnet by default.
 - Prompts should name exact files to edit.
