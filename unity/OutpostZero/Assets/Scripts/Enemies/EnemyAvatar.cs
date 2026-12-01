@@ -15,7 +15,8 @@ namespace OutpostZero
             public EnemyAnimator Anim;
         }
 
-        static Material zombieMaterial, bossMaterial;
+        // One shared material per model (keyed by its Resources path, which is also its texture's path).
+        static readonly System.Collections.Generic.Dictionary<string, Material> materials = new System.Collections.Generic.Dictionary<string, Material>();
         static bool loggedZombieScale, loggedBossScale;
 
         /// <summary>Instantiates the model at resourcePath under parent, scaled so its own bounds.size.y
@@ -49,7 +50,7 @@ namespace OutpostZero
             if (isBoss) { if (!loggedBossScale) { loggedBossScale = true; Debug.Log("[SCALE] boss height=" + (bounds.Value.size.y * root.localScale.y)); } }
             else { if (!loggedZombieScale) { loggedZombieScale = true; Debug.Log("[SCALE] zombie height=" + (bounds.Value.size.y * root.localScale.y)); } }
 
-            skin.sharedMaterial = isBoss ? BossMaterial() : ZombieMaterial();
+            skin.sharedMaterial = SharedMaterial(resourcePath);
             // Mobile crowd budget: no shadows, cheapest skin quality, never update a hidden skin's mesh.
             skin.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             skin.updateWhenOffscreen = false;
@@ -62,16 +63,10 @@ namespace OutpostZero
             return new Rigged { Root = root, Skin = skin, Anim = built ? anim : null };
         }
 
-        static Material ZombieMaterial()
+        static Material SharedMaterial(string texturePath)
         {
-            if (zombieMaterial == null) zombieMaterial = MakeMaterial("Models/Zombie/zombie");
-            return zombieMaterial;
-        }
-
-        static Material BossMaterial()
-        {
-            if (bossMaterial == null) bossMaterial = MakeMaterial("Models/Boss/boss");
-            return bossMaterial;
+            if (!materials.TryGetValue(texturePath, out var m) || m == null) materials[texturePath] = m = MakeMaterial(texturePath);
+            return m;
         }
 
         static Material MakeMaterial(string texturePath)

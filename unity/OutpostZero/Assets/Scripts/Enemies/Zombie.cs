@@ -51,7 +51,27 @@ namespace OutpostZero
         /// doesn't start eating damage/contact rolls far beyond its actual silhouette.</summary>
         const float MaxHitRadius = 0.65f;
 
-        protected virtual string ResourcePath => "Models/Zombie/zombie";
+        // Crowd variety: each zombie rolls one of these bodies at spawn (weights sum to 1). The mechanic is a
+        // very wide body, so it is normalized a little shorter to keep its width sane. Gameplay stats
+        // (hitRadius, speed, HP) never depend on the variant.
+        struct Variant { public string path; public float weight, heightMul; public Variant(string p, float w, float h) { path = p; weight = w; heightMul = h; } }
+        static readonly Variant[] Variants = {
+            new Variant("Models/Zombie/zombie", 0.34f, 1f),
+            new Variant("Models/Zombie/zombie_soldier", 0.26f, 1f),
+            new Variant("Models/Zombie/zombie_office", 0.26f, 1f),
+            new Variant("Models/Zombie/zombie_mechanic", 0.14f, 0.9f),
+        };
+        string variantPath = "Models/Zombie/zombie";
+        float variantHeightMul = 1f;
+
+        static Variant PickVariant()
+        {
+            float r = Random.value, acc = 0f;
+            for (int i = 0; i < Variants.Length; i++) { acc += Variants[i].weight; if (r <= acc) return Variants[i]; }
+            return Variants[0];
+        }
+
+        protected virtual string ResourcePath => variantPath;
         protected virtual bool IsBossModel => false;
 
         // Charging packs need to already be at full running speed/size by the time they're visible - raised
@@ -64,6 +84,7 @@ namespace OutpostZero
             var go = new GameObject("Zombie"); go.transform.SetParent(parent, false); go.transform.position = pos;
             var z = go.AddComponent<Zombie>();
             z.moveSpeed = speed;
+            var v = PickVariant(); z.variantPath = v.path; z.variantHeightMul = v.heightMul;
             if (speed >= 2.4f) z.aggroRange = ChargingAggroRange;
             z.Build(scale);
             z.maxHp = z.hp = hp;
@@ -96,7 +117,13 @@ namespace OutpostZero
 
         bool BuildRigged()
         {
-            var rigged = EnemyAvatar.Build(transform, ResourcePath, IsBossModel ? BossTargetHeight : TargetHeight, IsBossModel);
+            var rigged = EnemyAvatar.Build(transform, ResourcePath, IsBossModel ? BossTargetHeight : TargetHeight * variantHeightMul, IsBossModel);
+            if (rigged == null && !IsBossModel && variantPath != Variants[0].path)
+            {
+                // A variant that fails to load (missing asset, no Animator/skin) falls back to the original zombie.
+                variantPath = Variants[0].path; variantHeightMul = 1f;
+                rigged = EnemyAvatar.Build(transform, ResourcePath, TargetHeight, false);
+            }
             if (rigged == null) return false;
             skin = new Renderer[] { rigged.Skin };
             anim = rigged.Anim;

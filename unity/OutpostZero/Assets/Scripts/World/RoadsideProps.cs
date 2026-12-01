@@ -33,17 +33,58 @@ namespace OutpostZero
 
             RoadWear(props, theme, hw, len);
             for (float z = -8; z < len; z += 9) foreach (var s in new[] { -1f, 1f }) EdgeSegment(props, theme, s, hw, z);
-            for (float z = -4; z < len; z += 42f) Wreck(props, (rng.Next(2) * 2 - 1), hw, z + R(-8, 8));
+            if (!HasModels) for (float z = -4; z < len; z += 42f) Wreck(props, (rng.Next(2) * 2 - 1), hw, z + R(-8, 8));
             for (float z = 10; z < len; z += 26f) foreach (var s in new[] { -1f, 1f }) Building(props, s, R(14, 22), z + R(-6, 6) + (s > 0 ? 9 : 0), R(7, 13), R(8, 19), false);
             for (float z = 0; z < len + 40; z += 21f) foreach (var s in new[] { -1f, 1f }) Building(props, s, R(30, 52), z + R(-6, 6), R(9, 16), R(16, 34), true);
             for (float z = 60; z < len; z += 100f) Tower(props, (z % 200 < 100) ? -1 : 1, R(11, 14), z);
             for (float z = 95; z < len; z += 130f) Billboard(props, (z % 260 < 130) ? 1 : -1, R(10, 13), z);
-            for (float z = 30; z < len; z += 55f) Sandbags(props, rng.Next(2) * 2 - 1, hw + R(1.6f, 2.6f), z + R(-5, 5));
+            if (!HasModels) for (float z = 30; z < len; z += 55f) Sandbags(props, rng.Next(2) * 2 - 1, hw + R(1.6f, 2.6f), z + R(-5, 5));
             for (float z = 18; z < len; z += 58f) FireBarrel(props, rng.Next(2) * 2 - 1, hw + R(1.2f, 2.4f), z + R(-6, 6));
             Weeds(props, hw, len);
 
             // One-time merge of ~thousand primitives into a few meshes (shared materials), so mobile GPUs aren't drowned.
             StaticBatchingUtility.Combine(props.gameObject);
+
+            // Meshy models go under their own root AFTER the combine: their meshes aren't read/write-enabled, so
+            // they can't be statically batched (they share one material per model and instance cheaply anyway).
+            var models = new GameObject("PropModels").transform; models.SetParent(env, false);
+            ModelProps(models, hw, len);
+        }
+
+        static bool HasModels => Resources.Load<GameObject>("Models/Props/wrecked_car/wrecked_car") != null;
+
+        // ---- Meshy models --------------------------------------------------------------------------------------
+
+        /// <summary>Real wrecked cars/buses, checkpoint barricades, ruined buildings and toppled traffic lights along
+        /// the road edge. Spawn order uses the level's own seeded rng so a level always looks the same.</summary>
+        static void ModelProps(Transform root, float hw, float len)
+        {
+            // wrecks: mostly cars, an occasional bus, parked off the lane edge at a slight angle
+            for (float z = -4; z < len; z += 42f)
+            {
+                float side = rng.Next(2) * 2 - 1, zz = z + R(-8, 8);
+                bool bus = rng.NextDouble() < 0.25;
+                float off = hw + (bus ? R(2.6f, 3.6f) : R(1.8f, 3.2f));
+                PropModel.Spawn(root, bus ? "burnt_bus" : "wrecked_car", new Vector3(side * off, 0, zz), R(-30, 30) + (rng.Next(2) * 180), true);
+            }
+            // checkpoint barricades at the edge (replace the primitive sandbags)
+            for (float z = 30; z < len; z += 70f)
+            {
+                float side = rng.Next(2) * 2 - 1;
+                PropModel.Spawn(root, "checkpoint_barricade", new Vector3(side * (hw + R(2.4f, 3.4f)), 0, z + R(-5, 5)), R(-10, 10) + (rng.Next(2) * 180), true);
+            }
+            // traffic light wrecks, small detail between the big props
+            for (float z = 48; z < len; z += 64f)
+            {
+                float side = rng.Next(2) * 2 - 1;
+                PropModel.Spawn(root, "traffic_light_wreck", new Vector3(side * (hw + R(1.6f, 2.4f)), 0, z + R(-6, 6)), R(0, 360), false);
+            }
+            // a ruined building set piece now and then, well back from the road, facing it
+            for (float z = 40; z < len; z += 90f)
+            {
+                float side = rng.Next(2) * 2 - 1;
+                PropModel.Spawn(root, "ruined_building", new Vector3(side * (hw + R(10f, 14f)), 0, z + R(-8, 8)), side > 0 ? 90f : -90f, false);
+            }
         }
 
         // ---- helpers -------------------------------------------------------------------------------------------
