@@ -263,6 +263,7 @@ namespace OutpostZero
             Count = Mathf.Max(0, Count - n);
             if (near.HasValue) KillNearest(near.Value, visBefore - Mathf.Min(Count, MaxVisible));
             AudioManager.I?.Play(Sfx.SoldierLost, 0.75f, 1f, 0.06f);
+            AudioManager.I?.Play(Sfx.SquadHit, 0.7f, Random.Range(0.92f, 1.08f), 0.15f);
             GameManager.I.Shake(reason == "zombie" ? 0.12f : 0.15f);
             Rook.PlayHitReaction();
             if (n <= 2) Haptics.Medium(); else Haptics.Heavy();

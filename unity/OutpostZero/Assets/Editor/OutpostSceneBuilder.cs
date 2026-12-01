@@ -69,17 +69,21 @@ namespace OutpostZero.EditorTools
                 (Sfx.SquadFireLoop, "sfx_squad_fire_loop"), (Sfx.ZombieDeath, "sfx_zombie_death"), (Sfx.SlamWindup, "sfx_slam_windup"),
                 (Sfx.SlamImpact, "sfx_slam_impact"), (Sfx.BossDeath, "sfx_boss_death"), (Sfx.BarrelHit, "sfx_barrel_hit"),
                 (Sfx.BarrelExplode, "sfx_barrel_explode"), (Sfx.RecruitJoin, "sfx_recruit_join"), (Sfx.RadioBark, "sfx_radio_bark"), (Sfx.LevelStart, "sfx_level_start"),
+                (Sfx.BossFootstep, "sfx_boss_footstep"), (Sfx.BossSwing, "sfx_boss_swing_whoosh"), (Sfx.BossSlamHeavy, "sfx_boss_slam_impact"),
+                (Sfx.BossAttackRoar, "sfx_boss_attack_roar"), (Sfx.ZombieSnarl, "sfx_zombie_snarl"), (Sfx.SquadHit, "sfx_squad_hit_flesh"),
             };
             am.clips.Clear();
             foreach (var (id, file) in table)
             {
                 var clip = AssetDatabase.LoadAssetAtPath<AudioClip>($"Assets/Audio/{file}.wav")
-                        ?? AssetDatabase.LoadAssetAtPath<AudioClip>($"Assets/Audio/{file}.mp3");
+                        ?? AssetDatabase.LoadAssetAtPath<AudioClip>($"Assets/Audio/{file}.mp3")
+                        ?? AssetDatabase.LoadAssetAtPath<AudioClip>($"Assets/Audio/{file}.ogg");
                 if (clip == null) Debug.LogWarning("[Outpost Zero] Missing audio: " + file);
                 am.clips.Add(new AudioManager.Entry { id = id, clip = clip });
             }
             am.music = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/music_battle_loop.wav");
             am.bossMusic = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/music_boss_layer.wav");
+            am.ambience = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/music_ambience_highway.ogg");
             // Small SFX: decompress on load for zero latency; music streams.
             foreach (var guid in AssetDatabase.FindAssets("t:AudioClip", new[] { "Assets/Audio" }))
             {

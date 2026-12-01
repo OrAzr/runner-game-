@@ -263,7 +263,7 @@ namespace OutpostZero
                 {
                     anim?.Play("Running", true, 0f, Mathf.Clamp(approach / RunClipSpeed, MinWalkMultiplier, MaxWalkMultiplier));
                     footfallTimer -= dt;
-                    if (footfallTimer <= 0f) { footfallTimer = FootfallShakeInterval; gm.Shake(Mathf.Lerp(0.04f, 0.14f, Mathf.InverseLerp(70f, 15f, gapToStandoff))); }
+                    if (footfallTimer <= 0f) { footfallTimer = FootfallShakeInterval; gm.Shake(Mathf.Lerp(0.04f, 0.14f, Mathf.InverseLerp(70f, 15f, gapToStandoff))); AudioManager.I?.Play(Sfx.BossFootstep, Mathf.Lerp(0.5f, 1f, Mathf.InverseLerp(70f, 15f, gapToStandoff)), Random.Range(0.92f, 1.05f)); }
                 }
                 else
                 {
@@ -284,6 +284,7 @@ namespace OutpostZero
             else if (!hasScreamed)
             {
                 hasScreamed = true;
+                AudioManager.I?.Play(Sfx.BossAttackRoar, 1f, Random.Range(0.95f, 1.03f));
                 fightStart = Time.time; // fight telemetry starts at arrival, not at the entrance run
                 screamTimer = ScreamDuration;
                 anim?.TriggerOnce("Zombie_Scream", ScreamSpeedMultiplier);
@@ -315,6 +316,7 @@ namespace OutpostZero
                         ImpactFx.TelegraphStart(leftHandBone, rightHandBone, ImpactDelay);
                         ImpactFx.GroundTelegraphStart(SquadImpactPoint(squad, sp), ImpactRadius, ImpactDelay);
                         AudioManager.I?.Play(Sfx.SlamWindup, 0.85f, Random.Range(0.95f, 1.05f));
+                        AudioManager.I?.Play(Sfx.BossSwing, 0.9f, Random.Range(0.95f, 1.05f));
                     }
                     else
                     {
@@ -343,6 +345,7 @@ namespace OutpostZero
                     gm.HitStop(0.05f);
                     Haptics.Heavy();
                     AudioManager.I?.Play(Sfx.SlamImpact, 1f, Random.Range(0.95f, 1.05f));
+                    AudioManager.I?.Play(Sfx.BossSlamHeavy, 1f, Random.Range(0.97f, 1.03f));
                     AudioManager.I?.Duck(0.5f, 0.6f);
                     GameUI.I?.DamageFlash(0.35f);
                     if (squad.Count > 0)
