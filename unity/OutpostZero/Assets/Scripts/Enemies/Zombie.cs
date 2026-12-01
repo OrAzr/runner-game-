@@ -151,7 +151,7 @@ namespace OutpostZero
                 transform.rotation = Quaternion.LookRotation(anim != null ? dir : -dir);
                 anim?.Play(moveSpeed >= 2.4f ? "Running" : "Walking", true, animStartTime);
                 groanCooldown -= dt / 8f; // shared across zombies (each zombie ticks it)
-                if (groanCooldown <= 0) { AudioManager.I?.Play(Sfx.ZombieGroan, 0.5f, Random.Range(0.85f, 1.15f)); groanCooldown = Random.Range(2.5f, 4.5f); }
+                if (groanCooldown <= 0) { AudioManager.I?.Play(Random.value < 0.4f ? Sfx.ZombieSnarl : Sfx.ZombieGroan, 0.5f, Random.Range(0.85f, 1.15f)); groanCooldown = Random.Range(2.5f, 4.5f); }
             }
             // Contact uses the actual rendered bodies (TouchesBody), not the formation's enclosing circle -
             // that circle is centered ahead of Rook and much bigger than any individual body, so it used to

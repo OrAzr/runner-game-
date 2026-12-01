@@ -8,7 +8,8 @@ namespace OutpostZero
     {
         Rifle, Shotgun, FlameLoop, GateGood, GateBad, GateTick, ZombieGroan, ZombieHit, SoldierLost, CrateOpen,
         BossRoar, Victory, Defeat, UIClick, SquadFireLoop, ZombieDeath, SlamWindup, SlamImpact, BossDeath,
-        BarrelHit, BarrelExplode, RecruitJoin, RadioBark, LevelStart
+        BarrelHit, BarrelExplode, RecruitJoin, RadioBark, LevelStart,
+        BossFootstep, BossSwing, BossSlamHeavy, BossAttackRoar, ZombieSnarl, SquadHit
     }
 
     /// <summary>Plays the original synthesized clips in Assets/Audio. Clips are wired by the scene builder
@@ -20,14 +21,15 @@ namespace OutpostZero
 
         [System.Serializable] public class Entry { public Sfx id; public AudioClip clip; }
         public List<Entry> clips = new List<Entry>();
-        public AudioClip music, bossMusic;
+        public AudioClip music, bossMusic, ambience;
         [Range(0, 1)] public float sfxVolume = 0.65f, musicVolume = 0.6f;
         public int voices = 20;
 
         readonly Dictionary<Sfx, AudioClip> map = new Dictionary<Sfx, AudioClip>();
         readonly Dictionary<Sfx, float> lastPlayed = new Dictionary<Sfx, float>();
         AudioSource[] pool; int next;
-        AudioSource musicSrc, bossMusicSrc, flameSrc, squadFireSrc;
+        AudioSource musicSrc, bossMusicSrc, flameSrc, squadFireSrc, ambienceSrc;
+        const float AmbienceVolume = 0.45f; // quiet bed under the music
         public bool Muted { get; private set; }
 
         // Boss music layer: 0 (silent, regular run) <-> 1 (full, boss fight), eased over ~1s either way so
@@ -54,6 +56,7 @@ namespace OutpostZero
             for (int i = 0; i < voices; i++) { pool[i] = gameObject.AddComponent<AudioSource>(); pool[i].playOnAwake = false; }
             musicSrc = gameObject.AddComponent<AudioSource>(); musicSrc.loop = true; musicSrc.playOnAwake = false; musicSrc.clip = music;
             bossMusicSrc = gameObject.AddComponent<AudioSource>(); bossMusicSrc.loop = true; bossMusicSrc.playOnAwake = false; bossMusicSrc.clip = bossMusic; bossMusicSrc.volume = 0f;
+            ambienceSrc = gameObject.AddComponent<AudioSource>(); ambienceSrc.loop = true; ambienceSrc.playOnAwake = false; ambienceSrc.clip = ambience;
             flameSrc = gameObject.AddComponent<AudioSource>(); flameSrc.loop = true; flameSrc.playOnAwake = false;
             if (map.TryGetValue(Sfx.FlameLoop, out var f)) flameSrc.clip = f;
             squadFireSrc = gameObject.AddComponent<AudioSource>(); squadFireSrc.loop = true; squadFireSrc.playOnAwake = false;
@@ -83,10 +86,11 @@ namespace OutpostZero
         {
             if (music && !musicSrc.isPlaying) musicSrc.Play();
             if (bossMusic && !bossMusicSrc.isPlaying) bossMusicSrc.Play();
+            if (ambience && !ambienceSrc.isPlaying) ambienceSrc.Play();
             ApplyMusicVolumes();
         }
 
-        public void StopMusic() { musicSrc.Stop(); bossMusicSrc.Stop(); bossMusicLevel = 0f; bossMusicTargetLevel = 0f; }
+        public void StopMusic() { musicSrc.Stop(); bossMusicSrc.Stop(); ambienceSrc.Stop(); bossMusicLevel = 0f; bossMusicTargetLevel = 0f; }
 
         /// <summary>Fades the already-playing (but silent during the regular run) boss layer up to full over
         /// ~1s - called once, from GameManager.BeginBoss alongside the first BossRoar.</summary>
@@ -144,6 +148,7 @@ namespace OutpostZero
             float m = Muted ? 0f : musicVolume * duckMul;
             musicSrc.volume = m;
             bossMusicSrc.volume = m * bossMusicLevel;
+            ambienceSrc.volume = Muted ? 0f : AmbienceVolume * sfxVolume * duckMul;
         }
 
         public void SetMuted(bool m)
