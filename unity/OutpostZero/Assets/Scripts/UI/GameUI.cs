@@ -292,7 +292,8 @@ namespace OutpostZero
             missionBanner.transform.localScale = Vector3.one * 0.6f;
             var bgC = missionBannerBg.color; bgC.a = 0f; missionBannerBg.color = bgC;
             var txtC = missionBannerText.color; txtC.a = 0f; missionBannerText.color = txtC;
-            AudioManager.I?.Play(Sfx.RadioBark, 0.85f, UnityEngine.Random.Range(0.95f, 1.08f));
+            // "Go go go!" voice line (sfx_level_start.mp3) replaces the old radio bark at each level start.
+            AudioManager.I?.Play(Sfx.LevelStart, 1f, 1f);
         }
 
         void TickMissionBanner()

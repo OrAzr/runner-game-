@@ -79,6 +79,9 @@ namespace OutpostZero
             phase = Random.value * 6f;
             if (!BuildRigged()) BuildPrimitive(scale);
             restScale = transform.localScale;
+            // Floating health bar above the head: always on for the boss, appears after the first hit for zombies.
+            if (IsBossModel) EnemyHealthBar.Attach(this, BossTargetHeight + 0.7f, 3.4f, 0.32f, true);
+            else EnemyHealthBar.Attach(this, TargetHeight + 0.35f, 1.0f, 0.12f, false);
             // Face the squad (which approaches from -Z) immediately instead of the model's authored +Z
             // rest pose - without this a zombie stood with its back to the squad until aggroRange flipped
             // it around in Update, which read as a visible snap-turn right as it started moving.

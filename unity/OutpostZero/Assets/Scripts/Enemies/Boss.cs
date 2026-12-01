@@ -38,7 +38,7 @@ namespace OutpostZero
         const float MinWalkMultiplier = 0.6f, MaxWalkMultiplier = 2.5f;
 
         // Intro scream: plays once, the first time the boss reaches melee range, before any slams.
-        const float ScreamSpeedMultiplier = 1.5f;
+        const float ScreamSpeedMultiplier = 2.6f; // was 1.5 - device feedback: he took too long to land his first hit
         const float ScreamClipLength = 2.8f; // authored Zombie_Scream length (seconds) at 1x
         const float ScreamDuration = ScreamClipLength / ScreamSpeedMultiplier; // ~1.9s
 
@@ -48,9 +48,9 @@ namespace OutpostZero
         // threaten a big squad before the boss died) - the impact (damage/effects) still lands at
         // ImpactDelay seconds into that window, matching the clip's own ~1.8s (authored) impact frame at
         // the new speed.
-        const float SlamSpeedMultiplier = 3.0f / 1.4f; // ~2.14x, shortened from the old 1.76x/1.7s cadence
+        const float SlamSpeedMultiplier = 3.0f / 1.05f; // ~2.86x, cadence 1.05s (was 1.4s; device feedback: more aggressive)
         const float SlamClipLength = 3.0f; // authored Charged_Ground_Slam length (seconds) at 1x
-        const float SlamCadence = SlamClipLength / SlamSpeedMultiplier; // 1.4s
+        const float SlamCadence = SlamClipLength / SlamSpeedMultiplier; // 1.05s
         const float SlamImpactClipTime = 1.8f; // authored impact frame time, unchanged by speed
         const float ImpactDelay = SlamImpactClipTime / SlamSpeedMultiplier; // ~0.84s
 
@@ -87,9 +87,9 @@ namespace OutpostZero
         // miss entirely if the boss/squad were slightly misaligned. This always lands the base loss once an
         // impact fires (the mandatory standoff below guarantees the squad is in range by then) and only
         // gates the bonus radius-based loss on actual soldier/Rook positions.
-        const float ImpactDamageFraction = 0.08f; // ~8% - lunges now actually land (TickLunge fix), so back off further from 0.12 to hit the 50-70% loss target
-        const int ImpactMinLossSmallSquad = 2;
-        const int ImpactMinLossNormal = 3;
+        const float ImpactDamageFraction = 0.12f; // was 0.08 - device feedback: his attacks didn't hurt. Original note: // ~8% - lunges now actually land (TickLunge fix), so back off further from 0.12 to hit the 50-70% loss target
+        const int ImpactMinLossSmallSquad = 3;
+        const int ImpactMinLossNormal = 4;
         const int SmallSquadThreshold = 15;
         const float ImpactRadius = 3.5f;
 
@@ -294,7 +294,7 @@ namespace OutpostZero
                 // calling Play(Walking) while in range (even once the scream's own lock has expired) would
                 // have him start walking in place before the first slam.
                 screamTimer -= dt;
-                if (screamTimer <= 0f) slamCadenceTimer = SlamCadence;
+                if (screamTimer <= 0f) slamCadenceTimer = 0f; // first strike the instant the scream ends
             }
             else
             {
