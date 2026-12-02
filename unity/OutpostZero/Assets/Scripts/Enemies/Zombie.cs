@@ -152,6 +152,26 @@ namespace OutpostZero
             t.localScale = baseScale;
         }
 
+        const float BarrelAvoidRadius = 1.9f;
+        /// <summary>A standing barrel never stops a zombie: if one is just ahead, slide sideways around it
+        /// (away from its centre) while still closing on the squad.</summary>
+        static Vector3 SteerAroundBarrels(Vector3 p, Vector3 dir)
+        {
+            var list = RewardBarrel.All;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var b = list[i]; if (b == null) continue;
+                var off = p - b.transform.position; off.y = 0f;
+                float d = off.magnitude;
+                if (d >= BarrelAvoidRadius || Vector3.Dot(off, dir) > 0.3f) continue; // not near / already past it
+                var side = new Vector3(-dir.z, 0f, dir.x);
+                if (Vector3.Dot(side, off) < 0f) side = -side;
+                float k = 1f - d / BarrelAvoidRadius;
+                dir = (dir + side * (1.5f + 2f * k)).normalized;
+            }
+            return dir;
+        }
+
         protected virtual void Update()
         {
             var gm = GameManager.I; if (gm == null || !Alive) return;
@@ -171,6 +191,7 @@ namespace OutpostZero
             {
                 if (!waveScaled) { waveScaled = true; ScaleForSquad(gm, squad); }
                 var dir = new Vector3(sp.x - p.x, 0, sp.z - p.z).normalized;
+                dir = SteerAroundBarrels(p, dir);
                 p += dir * moveSpeed * dt;
                 if (anim == null) p.y = Mathf.Abs(Mathf.Sin(phase)) * 0.06f;
                 transform.position = p;
@@ -297,26 +318,35 @@ namespace OutpostZero
             StartCoroutine(ExplosionFling(origin));
         }
 
-        const float ExplosionFlingSeconds = 0.55f, ExplosionFlingHeight = 2.4f;
+        // Shock-launch: bodies are thrown straight up and tumble end-over-end with only a small outward drift,
+        // closest ones highest and first, so the blast reads as a concussive pop instead of a radial spray.
+        const float ExplosionFlingSeconds = 0.95f;
+        public const float BlastRadiusForFalloff = 4.5f;
         IEnumerator ExplosionFling(Vector3 origin)
         {
             var start = transform.position;
             var away = new Vector3(start.x - origin.x, 0f, start.z - origin.z);
+            float dist = away.magnitude;
             if (away.sqrMagnitude < 0.0001f) away = new Vector3(Random.Range(-1f, 1f), 0f, Random.Range(-1f, 1f));
             away.Normalize();
-            var end = start + away * Random.Range(2.2f, 3.6f);
-            var spinAxis = new Vector3(Random.Range(-1f, 1f), Random.Range(-1f, 1f), Random.Range(-1f, 1f)).normalized;
-            float spinDeg = Random.Range(360f, 900f) * (Random.value < 0.5f ? -1f : 1f);
+            float near = 1f - Mathf.Clamp01(dist / BlastRadiusForFalloff);
+            float height = Mathf.Lerp(2.2f, 5.2f, near) * Random.Range(0.85f, 1.1f);
+            var end = start + away * Mathf.Lerp(0.4f, 1.3f, near) + new Vector3(Random.Range(-0.3f, 0.3f), 0f, Random.Range(-0.3f, 0.3f));
+            var flip = Vector3.Cross(Vector3.up, away); // tumble forward/back relative to the push, not random axes
+            if (flip.sqrMagnitude < 0.0001f) flip = Vector3.right;
+            float spinDeg = Random.Range(300f, 540f) * (Random.value < 0.5f ? -1f : 1f);
             var startRot = transform.rotation;
+            float delay = dist * 0.035f; // shock front ripples outward
+            if (delay > 0f) yield return new WaitForSeconds(delay);
             float t = 0f;
             while (t < ExplosionFlingSeconds)
             {
                 t += Time.deltaTime;
                 float k = Mathf.Clamp01(t / ExplosionFlingSeconds);
                 var pos = Vector3.Lerp(start, end, k);
-                pos.y = start.y + Mathf.Sin(k * Mathf.PI) * ExplosionFlingHeight;
+                pos.y = start.y + 4f * k * (1f - k) * height; // parabola: up fast, down with gravity
                 transform.position = pos;
-                transform.rotation = startRot * Quaternion.AngleAxis(spinDeg * k, spinAxis);
+                transform.rotation = Quaternion.AngleAxis(spinDeg * k, flip.normalized) * startRot;
                 yield return null;
             }
             Destroy(gameObject);

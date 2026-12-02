@@ -48,11 +48,13 @@ namespace OutpostZero
         // threaten a big squad before the boss died) - the impact (damage/effects) still lands at
         // ImpactDelay seconds into that window, matching the clip's own ~1.8s (authored) impact frame at
         // the new speed.
-        const float SlamSpeedMultiplier = 3.0f / 1.05f; // ~2.86x, cadence 1.05s (was 1.4s; device feedback: more aggressive)
+        // Round 11: the slam zone is now locked on the ground at wind-up start and the squad can dodge it, so the
+        // wind-up has to be readable: impact lands 1.0s after the zone appears (clip at 1.8x, cadence ~1.67s).
+        const float SlamSpeedMultiplier = 1.8f / 1.0f;
         const float SlamClipLength = 3.0f; // authored Charged_Ground_Slam length (seconds) at 1x
-        const float SlamCadence = SlamClipLength / SlamSpeedMultiplier; // 1.05s
+        const float SlamCadence = SlamClipLength / SlamSpeedMultiplier; // ~1.67s
         const float SlamImpactClipTime = 1.8f; // authored impact frame time, unchanged by speed
-        const float ImpactDelay = SlamImpactClipTime / SlamSpeedMultiplier; // ~0.84s
+        const float ImpactDelay = SlamImpactClipTime / SlamSpeedMultiplier; // 1.0s
 
         // Enrage under 30% HP: shorter cadence and harder impacts, plus a chance to queue the lunge again
         // instead of alternating strictly back to a slam - the second attack shows up more often once the
@@ -68,7 +70,7 @@ namespace OutpostZero
         // the slam, just shorter, then a quick forward-and-back step instead of a full clip-length wind-up.
         // Deepened and sped up from the original (1.5m/1.5x) so it reads as a genuine second threat rather
         // than a weaker footnote to the slam.
-        const float LungeTelegraph = 0.35f;
+        const float LungeTelegraph = 0.7f; // zone shown for telegraph + step-out, so it is dodgeable
         const float LungeStepOut = 0.42f;
         const float LungeStepBack = 0.38f;
         const float LungeDuration = LungeTelegraph + LungeStepOut + LungeStepBack; // 1.15s, inside SlamCadence
@@ -91,7 +93,10 @@ namespace OutpostZero
         const int ImpactMinLossSmallSquad = 3;
         const int ImpactMinLossNormal = 4;
         const int SmallSquadThreshold = 15;
-        const float ImpactRadius = 3.5f;
+        const float ImpactRadius = 3.0f;
+        const float LungeRadius = 2.4f;
+        // Zones are locked in world space when the wind-up starts; only bodies inside the circle at impact are hit.
+        Vector3 slamPoint, lungePoint;
 
         static int ImpactLoss(int count)
         {
@@ -314,7 +319,8 @@ namespace OutpostZero
                         slamCount++;
                         anim?.TriggerOnce("Charged_Ground_Slam", SlamSpeedMultiplier);
                         ImpactFx.TelegraphStart(leftHandBone, rightHandBone, ImpactDelay);
-                        ImpactFx.GroundTelegraphStart(SquadImpactPoint(squad, sp), ImpactRadius, ImpactDelay);
+                        slamPoint = SquadImpactPoint(squad, sp);
+                        ImpactFx.GroundTelegraphStart(slamPoint, ImpactRadius, ImpactDelay);
                         AudioManager.I?.Play(Sfx.SlamWindup, 0.85f, Random.Range(0.95f, 1.05f));
                         AudioManager.I?.Play(Sfx.BossSwing, 0.9f, Random.Range(0.95f, 1.05f));
                     }
@@ -336,26 +342,17 @@ namespace OutpostZero
                 if (slamImpactTimer <= 0f)
                 {
                     slamImpactTimer = -1f;
-                    Vector3 impactPoint = SquadImpactPoint(squad, sp);
+                    Vector3 impactPoint = slamPoint; // locked at wind-up start, does NOT follow the squad
                     ImpactFx.Shockwave(impactPoint);
                     ImpactFx.Dust(impactPoint);
                     ImpactFx.Debris(impactPoint);
                     ImpactFx.CrackDecal(impactPoint);
                     gm.Shake(0.6f);
                     gm.HitStop(0.05f);
-                    Haptics.Heavy();
                     AudioManager.I?.Play(Sfx.SlamImpact, 1f, Random.Range(0.95f, 1.05f));
                     AudioManager.I?.Play(Sfx.BossSlamHeavy, 1f, Random.Range(0.97f, 1.03f));
                     AudioManager.I?.Duck(0.5f, 0.6f);
-                    GameUI.I?.DamageFlash(0.35f);
-                    if (squad.Count > 0)
-                    {
-                        int n = Mathf.RoundToInt(ImpactLoss(squad.Count) * (Enraged ? EnrageDamageMult : 1f));
-                        squad.Lose(n, "boss", impactPoint);
-                        Effects.Number(sp + Vector3.up * 2.4f, "-" + n, new Color(1f, 0.35f, 0.3f));
-                        Effects.Burst(sp + Vector3.up * 1.3f, 14, new Color(1f, 0.42f, 0.33f), 5f);
-                        Debug.Log($"[BOSS] slam n={n} count={squad.Count} dist={(p.z - squad.FrontZ):F2}");
-                    }
+                    ApplyZoneHit(squad, impactPoint, ImpactRadius, Enraged ? EnrageDamageMult : 1f, "slam", p.z);
                 }
             }
             if (lungeT >= 0f)
@@ -400,6 +397,28 @@ namespace OutpostZero
             float targetGap = Mathf.Max(desiredGap, LungeMinGap);
             lungeToZ = squad.FrontZ + targetGap;
             ImpactFx.TelegraphStart(leftHandBone, rightHandBone, LungeTelegraph);
+            lungePoint = SquadImpactPoint(squad, squad.transform.position);
+            ImpactFx.GroundTelegraphStart(lungePoint, LungeRadius, LungeTelegraph + LungeStepOut);
+        }
+
+        /// <summary>Damage for a slam/lunge: only bodies inside the locked zone count, so stepping out of the
+        /// marked circle dodges it entirely. Loss is the usual impact formula capped by the bodies caught.</summary>
+        void ApplyZoneHit(SquadController squad, Vector3 point, float radius, float mult, string kind, float bossZ)
+        {
+            int caught = squad.Count > 0 ? squad.CountBodiesNear(point, radius) : 0;
+            if (caught <= 0)
+            {
+                Effects.Number(point + Vector3.up * 2.2f, "DODGED", new Color(0.5f, 1f, 0.6f));
+                Debug.Log($"[BOSS] {kind} dodged count={squad.Count}");
+                return;
+            }
+            int n = Mathf.Min(caught, Mathf.Max(1, Mathf.RoundToInt(ImpactLoss(squad.Count) * mult)));
+            GameUI.I?.DamageFlash(0.35f);
+            Haptics.Heavy();
+            squad.Lose(n, "boss", point);
+            Effects.Number(point + Vector3.up * 2.4f, "-" + n, new Color(1f, 0.35f, 0.3f));
+            Effects.Burst(point + Vector3.up * 1.3f, 14, new Color(1f, 0.42f, 0.33f), 5f);
+            Debug.Log($"[BOSS] {kind} n={n} caught={caught} count={squad.Count} dist={(bossZ - squad.FrontZ):F2}");
         }
 
         /// <summary>Returns this frame's boss z for the lunge in progress: holds during the telegraph, steps
@@ -415,16 +434,7 @@ namespace OutpostZero
             if (!lungeHit && lungeT >= outEnd)
             {
                 lungeHit = true;
-                // Same base-loss formula as the slam - the lunge steps in to LungeMinGap (closer than
-                // the slam's standoff), so it should never land fewer kills than the slam does.
-                if (squad.Count > 0)
-                {
-                    int n = ImpactLoss(squad.Count);
-                    squad.Lose(n, "boss", SquadImpactPoint(squad, sp));
-                    Effects.Number(sp + Vector3.up * 2.2f, "-" + n, new Color(1f, 0.5f, 0.3f));
-                    Effects.Burst(sp + Vector3.up * 1.1f, 8, new Color(1f, 0.5f, 0.35f), 4f);
-                    Debug.Log($"[BOSS] lunge n={n} count={squad.Count} dist={(bossPos.z - squad.FrontZ):F2}");
-                }
+                ApplyZoneHit(squad, lungePoint, LungeRadius, 1f, "lunge", bossPos.z);
                 gm.Shake(0.3f);
                 Haptics.Medium();
                 AudioManager.I?.Play(Sfx.SlamImpact, 0.7f, Random.Range(1.05f, 1.15f));

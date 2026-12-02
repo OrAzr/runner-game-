@@ -293,8 +293,11 @@ namespace OutpostZero
             var bgC = missionBannerBg.color; bgC.a = 0f; missionBannerBg.color = bgC;
             var txtC = missionBannerText.color; txtC.a = 0f; missionBannerText.color = txtC;
             // "Go go go!" voice line (sfx_level_start.mp3) replaces the old radio bark at each level start.
-            AudioManager.I?.Play(Sfx.LevelStart, 1f, 1f);
+            CancelInvoke(nameof(PlayLevelStartVoice));
+            Invoke(nameof(PlayLevelStartVoice), 0.2f); // starts a beat after the banner pops
         }
+
+        void PlayLevelStartVoice() { AudioManager.I?.Play(Sfx.LevelStart, 1f, 1f); }
 
         void TickMissionBanner()
         {

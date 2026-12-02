@@ -18,6 +18,11 @@ namespace OutpostZero
 
         const float Height = 1.9f, Radius = 0.775f;
 
+        /// <summary>Standing barrels, so zombies can steer around them instead of bunching up behind one.</summary>
+        public static readonly System.Collections.Generic.List<RewardBarrel> All = new System.Collections.Generic.List<RewardBarrel>();
+        void OnEnable() { if (!All.Contains(this)) All.Add(this); }
+        void OnDisable() { All.Remove(this); }
+
         public static RewardBarrel Create(Transform parent, BarrelDef def)
         {
             var go = new GameObject("Barrel_" + def.distance); go.transform.SetParent(parent, false);
